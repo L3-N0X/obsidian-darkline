@@ -47,13 +47,13 @@ globalThis.fetch = async (u, o) => {
     return new Response("", { status: 404 });
   }
 };
-const W = globalThis.Worker;
-globalThis.Worker = ((u: string | URL, o?: WorkerOptions) => {
-  const p = rel(u);
-  H.log("worker", String(u));
-  if (p === null) return new W(u, o);
-  return new W(H.worker(p), o);
-}) as unknown as typeof Worker;
+globalThis.Worker = class extends Worker {
+  constructor(u: string | URL, o?: WorkerOptions) {
+    const p = rel(u);
+    H.log("worker", String(u));
+    super(p === null ? u : H.worker(p), o);
+  }
+};
 Object.defineProperty(globalThis, "launchQueue", {
   value: {
     setConsumer(f: (launch: object) => void) {

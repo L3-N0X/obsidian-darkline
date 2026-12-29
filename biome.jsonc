@@ -14,7 +14,8 @@
       "!!build",
       "!!dist",
       "!!tools",
-      "!!dev-vault"
+      "!!dev-vault",
+      "!.github/assets/src"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 110 },
