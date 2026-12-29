@@ -1,0 +1,8 @@
+// Stands in for Obsidian, which exists only inside the app: enough for the code under test to load.
+export class FuzzySuggestModal {}
+export class MarkdownView {}
+export class Menu {}
+export class Notice {}
+export class Setting {}
+export class TFile {}
+export const setIcon = () => {};

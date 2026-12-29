@@ -1,0 +1,131 @@
+# Pull requests: formatting, lint, types, tests and a trial bundle, in under a minute.
+#
+# On main also the real thing: the engine (Rust, slow) is built only when something it is made from changed and
+# kept in the cache otherwise. When manifest.json holds a version without a release (`just release`), it is
+# published.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to a pull request makes the run before it pointless. On main they finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # Before setup-node, whose cache needs it. The version is package.json's.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Each runs even if another failed, so one push shows all there is to mend.
+      - run: pnpm run format:check
+        if: ${{ !cancelled() }}
+      - run: pnpm run lint
+        if: ${{ !cancelled() }}
+      - run: pnpm run typecheck
+        if: ${{ !cancelled() }}
+      - run: pnpm run test
+        if: ${{ !cancelled() }}
+      - run: pnpm run build --check
+        if: ${{ !cancelled() }}
+
+  # Compiling them is main's work; that they still apply is quick to see.
+  patches:
+    name: Patches apply
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Apply them to Darkline and Rune
+        run: |
+          if git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- patches scripts/setup.sh scripts/versions.sh; then
+            echo "not changed"
+          else
+            scripts/setup.sh --clones
+            scripts/patches.sh --check
+          fi
+
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write # for the release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Look for the engine
+        id: engine
+        uses: actions/cache/restore@v6
+        with:
+          path: build/engine-tiny
+          key: engine-${{ hashFiles('patches/**', 'scripts/versions.sh', 'scripts/setup.sh', 'scripts/engine.sh') }}
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          scripts/setup.sh
+          scripts/engine.sh tiny
+      # Now, not at the end: whatever fails later, this need not be done again.
+      - name: Keep the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/engine-tiny
+          key: ${{ steps.engine.outputs.cache-primary-key }}
+
+      # The compressed engine, a few minutes' work here. build.mjs knows by itself whether it still fits.
+      - uses: actions/cache@v6
+        with:
+          path: build/packs
+          key: pack-${{ steps.engine.outputs.cache-primary-key }}-${{ hashFiles('web-static/**', 'scripts/build.mjs', 'pnpm-lock.yaml') }}
+      - run: pnpm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darkline-pdf
+          path: |
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
+          retention-days: 14
+
+      - name: Release, if the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version manifest.json)
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "$version is out already"
+            exit 0
+          fi
+          # Obsidian looks for a tag that is the bare version, with these three files.
+          gh release create "$version" dist/main.js dist/manifest.json dist/styles.css \
+            --target "$GITHUB_SHA" --title "$version" --generate-notes

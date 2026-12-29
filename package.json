@@ -1,13 +1,31 @@
 {
   "name": "obsidian-darkline",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "engine": "scripts/engine.sh",
-    "pack": "node scripts/pack.mjs"
+    "dev": "node scripts/build.mjs --dev --watch",
+    "build": "node scripts/build.mjs",
+    "format": "prettier --write --log-level warn .",
+    "format:check": "prettier --check --log-level warn --cache --cache-location build/prettier-cache .",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc",
+    "test": "vitest run"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
     "brotli-dec-wasm": "^2.3.2",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^17.15.1",
+    "obsidian": "1.16.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
   }
 }

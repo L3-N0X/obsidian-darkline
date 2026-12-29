@@ -1,7 +1,32 @@
-#!/bin/bash
-# Writes our changes to Darkline and Rune (their clones' "obsidian" branch) to patches/.
-set -e; cd "$(dirname "$0")/.."
-git -C darkline add -A && git -C rune add -A # new files belong in it too
-git -C darkline diff --binary --cached v1.9.3 -- . ':!.cargo/config.toml' ':!Cargo.lock' > patches/darkline.patch
-git -C rune diff --binary --cached c9a780a8 > patches/rune.patch
-wc -l patches/*
+#!/usr/bin/env bash
+# Writes what was changed in darkline/ and rune/ to patches/, which is what this repository keeps of them.
+# `--check` only says whether they are the same.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/versions.sh
+[ -d darkline ] && [ -d rune ] || { echo "no clones here, nothing to compare"; exit 0; }
+
+changes() { # folder, revision, paths to leave out
+  local folder=$1 from=$2
+  shift 2
+  # In an index of its own: new files belong in the patch, and the clone's own index stays as it is.
+  local index
+  index=$(git -C "$folder" rev-parse --absolute-git-dir)/patches-index
+  cp "$(git -C "$folder" rev-parse --absolute-git-dir)/index" "$index"
+  GIT_INDEX_FILE=$index git -C "$folder" add -A
+  GIT_INDEX_FILE=$index git -C "$folder" diff --binary --cached "$from" -- . "$@"
+  rm -f "$index"
+}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+changes darkline "$DARKLINE_TAG" ':!.cargo/config.toml' ':!Cargo.lock' > "$tmp/darkline.patch"
+changes rune "$RUNE_REV" > "$tmp/rune.patch"
+for name in darkline rune; do
+  cmp -s "$tmp/$name.patch" "patches/$name.patch" && continue
+  if [ "${1:-}" = --check ]; then
+    echo "$name/ has changes that are not in patches/: run \`just patches\`" >&2
+    exit 1
+  fi
+  cp "$tmp/$name.patch" "patches/$name.patch"
+  echo "patches/$name.patch written"
+done

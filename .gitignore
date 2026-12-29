@@ -2,5 +2,9 @@ node_modules/
 build/
 dist/
 tools/
+dev-vault/
 /darkline/
+/darkline.part/
 /rune/
+/rune.part/
+.env
