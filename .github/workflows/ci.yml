@@ -124,6 +124,12 @@ jobs:
             echo "$version is out already"
             exit 0
           fi
+          # GitHub refuses to tag an older commit once a workflow has changed since. The run for the newer one
+          # publishes instead.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on; its next run releases $version"
+            exit 0
+          fi
           # Obsidian looks for a tag that is the bare version, with these three files.
           gh release create "$version" dist/main.js dist/manifest.json dist/styles.css \
             --target "$GITHUB_SHA" --title "$version" --generate-notes
