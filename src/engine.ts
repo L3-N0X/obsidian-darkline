@@ -1,6 +1,7 @@
 // Darkline's web build, made into one pack by scripts/build.mjs.
-import type { Plugin } from "obsidian";
+
 import { load } from "engine:pack";
+import type { Plugin } from "obsidian";
 
 export type Files = Map<string, Uint8Array<ArrayBuffer>>;
 

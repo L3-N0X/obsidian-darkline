@@ -5,7 +5,9 @@ setTimeout(() => {
   console.log("timeout");
   process.exit(2);
 }, 70000);
-import fs from "fs";
+
+import fs from "node:fs";
+
 const O = process.argv[3] ?? "/tmp";
 const t = (await (await fetch(`http://127.0.0.1:${process.env.PORT ?? 9377}/json`)).json()).find((t) =>
   t.url.startsWith("app://obsidian.md"),
@@ -122,7 +124,7 @@ for (const dy of [0, 6, -6, 12, -12]) {
   }
 }
 await shot("select");
-let b = await button("/Link to note/");
+const b = await button("/Link to note/");
 is("selected text offers Link to note", !!b);
 if (!b) process.exit(1);
 if (mobile) await touch(...b);

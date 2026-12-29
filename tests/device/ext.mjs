@@ -1,5 +1,6 @@
-import fs from "fs";
-import { execFileSync as x } from "child_process";
+import { execFileSync as x } from "node:child_process";
+import fs from "node:fs";
+
 const S = process.argv[2];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => {

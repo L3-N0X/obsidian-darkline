@@ -1,6 +1,7 @@
 // away.mjs <outdir>: menus over the PDF close at a tap beside them, and the colour space labels sit in the middle. Real touches; device awake, adb forward 9401.
-import { execFileSync as x } from "child_process";
-import fs from "fs";
+import { execFileSync as x } from "node:child_process";
+import fs from "node:fs";
+
 const O = process.argv[2],
   ADB = process.env.DEV ? ["-s", process.env.DEV] : [];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));

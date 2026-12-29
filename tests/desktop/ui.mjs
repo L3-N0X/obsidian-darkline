@@ -1,5 +1,6 @@
 // ui.mjs <outdir>: photographs the pen menu and its panels in the desktop test vault (port 9377), at phone and tablet widths
-import fs from "fs";
+import fs from "node:fs";
+
 const O = process.argv[2];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => {

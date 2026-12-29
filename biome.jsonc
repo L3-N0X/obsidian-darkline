@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**",
+      // Files of Darkline's web release, kept as they came.
+      "!web-static",
+      // Not even looked at: large, and none of ours.
+      "!!darkline",
+      "!!rune",
+      "!!darkline.part",
+      "!!rune.part",
+      "!!build",
+      "!!dist",
+      "!!tools",
+      "!!dev-vault"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 110 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      // Not in the preset yet: a promise nobody waits for, or given where none is expected.
+      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" },
+      "suspicious": {
+        "noAssignInExpressions": "off"
+      },
+      "style": {
+        "noNonNullAssertion": "off",
+        "useTemplate": "off",
+        "noDescendingSpecificity": "off"
+      },
+      // Obsidian's own styles sometimes leave no other way.
+      "complexity": { "noImportantStyles": "off" }
+    }
+  }
+}

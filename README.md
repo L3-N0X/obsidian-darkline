@@ -12,11 +12,11 @@ links between highlights and notes.
 - **Pen menu**: a colour and thickness for each tool. Colours and thicknesses can be pinned, changed and
   removed: open the panel, or press long on one in the menu. The colour picker takes pasted colours
   (`#e03131`, `rgb(…)`, `oklch(…)`, names) and mixes in HSV or OKLCH.
-- **Highlights and notes**: select text and choose *Link to note* to highlight it and add the quote with a
+- **Highlights and notes**: select text and choose _Link to note_ to highlight it and add the quote with a
   link to a note. The link leads back to that highlight, and tapping the highlight lists the notes that
   link to it. What is added to the note can be changed in the settings.
 - **Toolbar**: on phones and tablets the plugin's settings choose which buttons are shown and in what order; the
-  rest stays under ⋯ and *Add*. On the desktop, right-click the toolbar and choose *Customize toolbar*.
+  rest stays under ⋯ and _Add_. On the desktop, right-click the toolbar and choose _Customize toolbar_.
 - **Page quality**: a setting between fast scrolling and full screen resolution.
 - Changes are saved to the PDF itself, a second after you stop. Exports and copies become new files beside it. If the file was changed elsewhere meanwhile (sync), yours go to
   a copy, "… (my changes).pdf".
@@ -52,14 +52,14 @@ just dev      # opens the test vault and rebuilds at every change
 windows are apart from the ones you use. The plugin in it is linked to `dist/`, so a saved change is there a moment
 later. The first `just dev` builds the engine, which takes a few minutes; after that only changes to the engine do.
 
-| To… | |
-| --- | --- |
-| check what CI checks, in seconds (also runs before each push) | `just check`, `just fix` |
-| test the built plugin in hidden Obsidians, half a minute | `just test-app` |
-| change Darkline itself: edit `darkline/` or `rune/`, then | `just check-engine`, `just engine`, `just patches` |
-| try it on an Android device (`.env.example`) | `just device` |
-| build what is released | `just engine tiny`, `just build` |
-| release | `just release patch` |
+| To…                                                           |                                                    |
+| ------------------------------------------------------------- | -------------------------------------------------- |
+| check what CI checks, in seconds (also runs before each push) | `just check`, `just fix`                           |
+| test the built plugin in hidden Obsidians, half a minute      | `just test-app`                                    |
+| change Darkline itself: edit `darkline/` or `rune/`, then     | `just check-engine`, `just engine`, `just patches` |
+| try it on an Android device (`.env.example`)                  | `just device`                                      |
+| build what is released                                        | `just engine tiny`, `just build`                   |
+| release                                                       | `just release patch`                               |
 
 **CI** checks formatting, lint, types, unit tests, that the code bundles and that the patches apply. The engine is
 built only on `main`, and only when something it is made from changed. `just release` raises the version and pushes;

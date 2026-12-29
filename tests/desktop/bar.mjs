@@ -1,5 +1,6 @@
 // bar.mjs <outdir>: the toolbar settings, live, and what Darkline keeps for the desktop (test vault, port 9377)
-import fs from "fs";
+import fs from "node:fs";
+
 const O = process.argv[2];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => {

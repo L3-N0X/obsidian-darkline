@@ -1,5 +1,6 @@
-import fs from "fs";
-import { execFile, execFileSync } from "child_process";
+import { execFile, execFileSync } from "node:child_process";
+import fs from "node:fs";
+
 const [S, file, quality] = process.argv.slice(2);
 setTimeout(() => {
   console.log("timeout");
@@ -46,7 +47,7 @@ for (const round of [1, 2]) {
       [
         ...(process.env.DEV ? ["-s", process.env.DEV] : []),
         "shell",
-        `for i in 1 2 3 4 5; do input swipe 1400 ${round == 1 ? "1500 1400 600" : "600 1400 1500"} 220; sleep 0.35; done`,
+        `for i in 1 2 3 4 5; do input swipe 1400 ${round === 1 ? "1500 1400 600" : "600 1400 1500"} 220; sleep 0.35; done`,
       ],
       r,
     ),

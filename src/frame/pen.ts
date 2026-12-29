@@ -288,7 +288,7 @@ H.penDone = () => {
 H.flush = flush;
 H.unsaved = () => pending.length > 0 || queue.length > 0 || !!cur;
 // Light smoothing of the hand, and a touch of a curve on pressure so light writing stays visible.
-const press = (p: number) => 1 + (0.3 + 0.7 * Math.pow(Math.min(1, Math.max(0, p)), 0.8) - 1) * pen.pressure;
+const press = (p: number) => 1 + (0.3 + 0.7 * Math.min(1, Math.max(0, p)) ** 0.8 - 1) * pen.pressure;
 function add(cur: Stroke, e: Sample) {
   const at = cur.at,
     x = (e.clientX - at.x) / cur.z,

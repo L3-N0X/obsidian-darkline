@@ -52,7 +52,7 @@ check:
     #!/usr/bin/env bash
     # All at once; each one's output comes in one piece.
     jobs=()
-    for task in "format:check" lint typecheck test "build --check"; do
+    for task in lint typecheck test "build --check"; do
       (out=$(pnpm run --silent $task 2>&1) && echo "ok      $task" || { printf 'FAILED  %s\n%s\n' "$task" "$out"; exit 1; }) &
       jobs+=($!)
     done
@@ -65,8 +65,7 @@ check:
 # Format everything and fix what the linter can
 [group('check')]
 fix:
-    pnpm run lint --fix || true
-    pnpm run format
+    pnpm run fix
 
 # Test dist/ in hidden Obsidians: `just test-app`, or only `just test-app links save`
 [group('check')]

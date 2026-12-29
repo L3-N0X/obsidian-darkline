@@ -48,12 +48,12 @@ globalThis.fetch = async (u, o) => {
   }
 };
 const W = globalThis.Worker;
-globalThis.Worker = function (u: string | URL, o?: WorkerOptions) {
+globalThis.Worker = ((u: string | URL, o?: WorkerOptions) => {
   const p = rel(u);
   H.log("worker", String(u));
   if (p === null) return new W(u, o);
   return new W(H.worker(p), o);
-} as unknown as typeof Worker;
+}) as unknown as typeof Worker;
 Object.defineProperty(globalThis, "launchQueue", {
   value: {
     setConsumer(f: (launch: object) => void) {

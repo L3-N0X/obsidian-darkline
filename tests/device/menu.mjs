@@ -1,6 +1,7 @@
 // menu.mjs <file> <outdir>: works the pen menu and the colour panel with Android's own touches, then writes. Needs the device awake, adb forward 9401.
-import { execFileSync as x } from "child_process";
-import fs from "fs";
+import { execFileSync as x } from "node:child_process";
+import fs from "node:fs";
+
 const [file, O] = process.argv.slice(2),
   ADB = process.env.DEV ? ["-s", process.env.DEV] : [];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));

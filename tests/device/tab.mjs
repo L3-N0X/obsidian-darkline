@@ -1,5 +1,6 @@
 // tab.mjs eval <js> | shot file | reload
-import fs from "fs";
+import fs from "node:fs";
+
 const [cmd, a] = process.argv.slice(2);
 setTimeout(() => {
   console.log("timeout");

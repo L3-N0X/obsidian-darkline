@@ -1,5 +1,6 @@
 // lat.mjs <file>: writes like a hand (short strokes, 60 Hz samples), measures main-thread stalls, event delay and a CPU profile
-import fs from "fs";
+import fs from "node:fs";
+
 const [file, out] = process.argv.slice(2);
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => {

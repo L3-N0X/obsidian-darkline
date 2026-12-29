@@ -1,5 +1,6 @@
 // undo.mjs <file>: undo and redo of ink already in the page and not yet, across a scroll. Needs the tablet awake, adb forward 9401.
-import { execFileSync as x } from "child_process";
+import { execFileSync as x } from "node:child_process";
+
 const file = process.argv[2],
   ADB = process.env.DEV ? ["-s", process.env.DEV] : [];
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));

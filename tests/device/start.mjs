@@ -1,5 +1,6 @@
 // start.mjs: how long the plugin adds to Obsidian's start, unpacks, and opens a first and a second PDF
-import { execFileSync as x } from "child_process";
+import { execFileSync as x } from "node:child_process";
+
 const run = (...a) =>
     x("node", [import.meta.dirname + "/tab.mjs", ...a])
       .toString()

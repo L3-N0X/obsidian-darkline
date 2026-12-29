@@ -1,5 +1,5 @@
 // The buttons of the touch layout's bars: which are shown, and in what order. Darkline knows them by these ids (ui/bars.rs).
-import { setIcon, Setting } from "obsidian";
+import { Setting, setIcon } from "obsidian";
 import type { DarklineSettings } from "./types";
 
 export const BUTTONS: Record<string, [name: string, icon: string]> = {
@@ -76,10 +76,8 @@ export function buttonSettings(el: HTMLElement, settings: DarklineSettings, chan
         t.setValue(on).onChange((v) => set(v ? [...shown, id] : shown.filter((x) => x !== id))),
       );
     };
-    shown.forEach((id, i) => row(id, true, i));
-    Object.keys(BUTTONS)
-      .filter((id) => !shown.includes(id))
-      .forEach((id) => row(id, false));
+    for (const [i, id] of shown.entries()) row(id, true, i);
+    for (const id of Object.keys(BUTTONS)) if (!shown.includes(id)) row(id, false);
   };
   draw();
   new Setting(el)

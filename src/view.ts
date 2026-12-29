@@ -1,5 +1,5 @@
-import { FileView, Notice, TFile, type TAbstractFile, type WorkspaceLeaf } from "obsidian";
 import FRAME from "engine:frame";
+import { FileView, Notice, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { engine, type Files } from "./engine";
 import { goal } from "./links";
 import type DarklinePlugin from "./main";
@@ -151,10 +151,10 @@ export class DarklineView extends FileView {
 
   /** How much of the view Obsidian's bar on phones and tablets covers. */
   private bottom(): number {
-    const nav =
-      this.app.isMobile &&
-      this.contentEl.ownerDocument.querySelector(".mobile-navbar")?.getBoundingClientRect();
-    return nav && nav.height ? Math.max(0, Math.round(innerHeight - nav.top)) : 0;
+    const nav = this.app.isMobile
+      ? this.contentEl.ownerDocument.querySelector(".mobile-navbar")?.getBoundingClientRect()
+      : undefined;
+    return nav?.height ? Math.max(0, Math.round(innerHeight - nav.top)) : 0;
   }
 
   private release() {
