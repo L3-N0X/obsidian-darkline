@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The same checks as CI, before it has to say so. `git push --no-verify` goes without.
+exec just check

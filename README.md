@@ -34,30 +34,48 @@ links between highlights and notes.
 - **Other PDF plugins**: this one takes over opening `.pdf` files, so plugins that extend Obsidian's own
   PDF view (such as PDF++) have no effect on them while it is on.
 
-## Install for testing
+## Install
 
-Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/darkline-pdf/` and turn
-the plugin on under Community plugins.
+Take `main.js`, `manifest.json` and `styles.css` from the latest release, put them into
+`<vault>/.obsidian/plugins/darkline-pdf/` and turn the plugin on under Community plugins.
 
-## Building
+## Development
 
-Needs Rust 1.99.1 with the `wasm32-unknown-unknown` target, `wasm-bindgen` 0.2.130 in `tools/bin`, Node and pnpm.
+Needs [just](https://just.systems), Node 24, pnpm and rustup.
 
 ```sh
-pnpm install
-scripts/setup.sh            # clones Darkline and Rune at the pinned versions and applies patches/
-scripts/engine.sh tiny      # Darkline to WebAssembly: about 8 minutes (`fast` for testing: 4)
-node scripts/pack.mjs tiny  # everything into dist/
+just setup    # once: packages, Darkline and Rune with our patches, the Rust tools
+just dev      # opens the test vault and rebuilds at every change
 ```
 
-- `plugin/`: the plugin. `src/main.js` is the view and the settings, `src/pen-bar.js` and `src/color.js` the
-  pen menu, `src/links.js` highlights and notes, `src/buttons.js` the toolbar settings. `src/frame/` runs inside the PDF's frame: `host.js` stands
-  in for the network and the file system, `pen.js` draws ink as it is written.
+`just` lists everything else. The test vault is `dev-vault/`, in an Obsidian of its own: its settings, plugins and
+windows are apart from the ones you use. The plugin in it is linked to `dist/`, so a saved change is there a moment
+later. The first `just dev` builds the engine, which takes a few minutes; after that only changes to the engine do.
+
+| To… | |
+| --- | --- |
+| check what CI checks, in seconds (also runs before each push) | `just check`, `just fix` |
+| test the built plugin in hidden Obsidians, half a minute | `just test-app` |
+| change Darkline itself: edit `darkline/` or `rune/`, then | `just check-engine`, `just engine`, `just patches` |
+| try it on an Android device (`.env.example`) | `just device` |
+| build what is released | `just engine tiny`, `just build` |
+| release | `just release patch` |
+
+**CI** checks formatting, lint, types, unit tests, that the code bundles and that the patches apply. The engine is
+built only on `main`, and only when something it is made from changed. `just release` raises the version and pushes;
+once that commit has passed on `main`, CI publishes it as a GitHub release.
+
+Where things are:
+
+- `src/`: the plugin. `main.ts` starts it, `view.ts` is an open PDF, `types.ts` says what it shares with the PDF's
+  frame. `pen-bar.ts` and `color.ts` are the pen menu, `links.ts` highlights and notes, `buttons.ts` the toolbar
+  settings. `src/frame/` runs inside the frame: `host.ts` stands in for the network and the file system, `pen.ts`
+  draws ink as it is written.
 - `web-static/`: the files of Darkline's web release that need no build.
-- `patches/`: our changes to Darkline v1.9.3 and to its UI framework Rune, made on the `obsidian` branches of
-  the clones in `darkline/` and `rune/` (not in this repository). `scripts/patches.sh` writes them.
-- `tests/`: checks against a running Obsidian: `offset.mjs`, `undo.mjs`, `menu.mjs` and `away.mjs` with real stylus and
-  finger events on an Android device over adb (`DEV` is its serial), `ui.mjs`, `bar.mjs`, `links.mjs` and `save.mjs` in a desktop test vault. `scripts/check.sh` runs the engine's own.
+- `patches/`: our changes to Darkline and to its UI framework Rune, at the versions in `scripts/versions.sh`. Their
+  clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.
+- `tests/unit/`: run by `just check`. `tests/desktop/`: run by `just test-app`. `tests/device/`: with real stylus and
+  finger events on an Android device over adb, by hand; each file says what it needs.
 
 ## Licences
 
