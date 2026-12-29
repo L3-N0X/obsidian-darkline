@@ -271,5 +271,7 @@ Where things are:
 
 ## Licences
 
+This plugin is under the [MIT licence](LICENSE).
+
 Darkline is by anomalyco, under Apache-2.0 or MIT; Rune is by anomalyco, under MIT; brotli-dec-wasm is
 under MIT or Apache-2.0. See [THIRD-PARTY.md](THIRD-PARTY.md). This plugin is not made or endorsed by anomalyco.
