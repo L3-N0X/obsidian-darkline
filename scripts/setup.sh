@@ -49,7 +49,9 @@ if [ "$(tools/bin/wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $WASM_BI
   from=https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION
   curl -fsSL --retry 3 --remote-name-all --output-dir "$tmp" "$from/$name.tar.gz" "$from/$name.tar.gz.sha256sum"
   check=$(command -v sha256sum || echo "shasum -a 256")
-  (cd "$tmp" && $check -c "$name.tar.gz.sha256sum")
+  # The hash alone: the list names the file by a path of its own.
+  read -r sum _ < "$tmp/$name.tar.gz.sha256sum"
+  echo "$sum  $tmp/$name.tar.gz" | $check -c -
   mkdir -p tools/bin
   tar -xzf "$tmp/$name.tar.gz" -C tools/bin --strip-components=1 "$name/wasm-bindgen"
 fi
