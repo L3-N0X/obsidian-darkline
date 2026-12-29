@@ -19,7 +19,7 @@
   }
   // Ink not yet in the page moves with it.
   function follow() { if (following) return; following = true; const f = () => { if (look()) repaint(); if (pending.length || sent.length) requestAnimationFrame(f); else following = false; }; requestAnimationFrame(f); }
-  const pen = H.pen; // { tool, color, width } owned by the toolbar
+  const pen = H.pen; // pen-settings.js; the menu changes it
   const HL = 0.35;
   const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
   function canvas() {
@@ -82,7 +82,7 @@
   H.flush = flush;
   H.unsaved = () => pending.length > 0 || queue.length > 0 || !!cur;
   // Light smoothing of the hand, and a touch of a curve on pressure so light writing stays visible.
-  const press = (p) => 0.3 + 0.7 * Math.pow(Math.min(1, Math.max(0, p)), 0.8);
+  const press = (p) => 1 + (0.3 + 0.7 * Math.pow(Math.min(1, Math.max(0, p)), 0.8) - 1) * pen.pressure;
   function add(e) {
     const at = cur.at, x = (e.clientX - at.x) / cur.z, y = (e.clientY - at.y) / cur.z, l = cur.pts[cur.pts.length - 1], k = 0.7;
     const p = [l[0] + (x - l[0]) * k, l[1] + (y - l[1]) * k, e.pressure > 0 ? l[2] + (press(e.pressure) - l[2]) * 0.4 : l[2]];
@@ -121,8 +121,8 @@
     eat(e); clearTimeout(timer); undone = []; const at = place.pages.get(page), z = place.z;
     const erase = pen.tool === "erase" || (e.buttons & 34) !== 0, even = pen.tool === "mark";
     if (erase) flush();
-    const color = pen.color, opacity = even ? HL : 1, [r, gr, b] = rgb(color).map((v) => Math.round(v * 255));
-    early = null; cur = { t: e.timeStamp, id: e.pointerId, erase, even, color, opacity, width: erase ? 6 : even ? 12 : pen.width, style: `rgba(${r},${gr},${b},${opacity})`, page, at, z, pts: [[(e.clientX - at.x) / z, (e.clientY - at.y) / z, press(e.pressure)]] };
+    const color = pen.color[even ? "mark" : "pen"], opacity = even ? HL : 1, [r, gr, b] = rgb(color).map((v) => Math.round(v * 255));
+    early = null; cur = { t: e.timeStamp, id: e.pointerId, erase, even, color, opacity, width: pen.width[erase ? "erase" : even ? "mark" : "pen"] / (erase ? 2 : 1), style: `rgba(${r},${gr},${b},${opacity})`, page, at, z, pts: [[(e.clientX - at.x) / z, (e.clientY - at.y) / z, press(e.pressure)]] };
     if (!pending.length) since = performance.now();
     if (!H.penDown) { H.penDown = true; op(5, null, []); wake(); }
   });

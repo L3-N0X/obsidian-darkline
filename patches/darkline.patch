@@ -1,7 +1,28 @@
-diff --git a/apps/desktop/src/chrome.rs b/apps/desktop/src/chrome.rs
-index 75eded5..1b897ed 100644
---- a/apps/desktop/src/chrome.rs
-+++ b/apps/desktop/src/chrome.rs
+diff --git c/apps/desktop/src/app.rs i/apps/desktop/src/app.rs
+index 5905a54..fa3d44b 100644
+--- c/apps/desktop/src/app.rs
++++ i/apps/desktop/src/app.rs
+@@ -886,6 +886,16 @@ pub fn setup(s: &mut App, waker: Waker) {
+ 
+ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+     let mut changed = false;
++    if crate::embed::on() {
++        crate::embed::wakes();
++        if s.tab().is_some_and(|t| t.doc.is_some() && !t.view.layout.is_empty())
++            && let Some(ask) = crate::embed::take_ask()
++        {
++            crate::edit::markup::host_ask(s, &ask);
++            changed = true;
++        }
++        crate::embed::tell_marks();
++    }
+     s.flush_quit(tx);
+     if std::mem::take(&mut s.reveal_tab)
+         && let Some(t) = s.tabs.get(s.active)
+diff --git c/apps/desktop/src/chrome.rs i/apps/desktop/src/chrome.rs
+index 75eded5..913cf8e 100644
+--- c/apps/desktop/src/chrome.rs
++++ i/apps/desktop/src/chrome.rs
 @@ -62,6 +62,7 @@ pub fn kit(dark: bool) -> &'static Kit {
          // Checkbox labels read `std_text`, which the theme resolves to its legacy muted
          // `text-base` grey; use the app's `text_base` so labels are crisp.
@@ -30,11 +51,113 @@ index 75eded5..1b897ed 100644
      let c = &k.c;
      let (bar_h, row_pad, leading_pad, top_inset) = tab_bar_metrics(insets, s.observed_text_scale.get());
      let horizontal_tabs = !s.tab_layout.vertical;
-diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
-index 0dd521a..3e2b9b0 100644
---- a/apps/desktop/src/edit/markup.rs
-+++ b/apps/desktop/src/edit/markup.rs
-@@ -1291,6 +1291,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+@@ -1597,6 +1604,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
+     let mut rows = Rows::new().item_if(link.is_some(), Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT));
+     if selected {
+         let color = s.edit.mk.color;
++        rows = rows.item_if(crate::embed::on() && crate::commands::by_id("highlight").is_some_and(|c| c.is_enabled(s)), Item::new("link-note", reader_mobile_view::host_links::LABEL).icon(&reader_mobile_view::host_links::LINK));
+         for group in SELECTION {
+             rows = rows.group();
+             for id in group {
+@@ -1676,6 +1684,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
+             }
+             "paste-image" => crate::edit::picture::paste_at(s, edit_at, tx),
+             "take-snapshot" => crate::snapshot::open(s),
++            "link-note" => crate::edit::markup::link_selection(s),
+             "width" => s.fit(Fit::Width),
+             "page" => s.fit(Fit::Page),
+             "synctex-inverse" => {
+diff --git c/apps/desktop/src/edit/autosave.rs i/apps/desktop/src/edit/autosave.rs
+index 4255642..ca38bb2 100644
+--- c/apps/desktop/src/edit/autosave.rs
++++ i/apps/desktop/src/edit/autosave.rs
+@@ -21,7 +21,12 @@ pub const SETTING: &str = "auto-save";
+ pub const REST: f64 = 3.0;
+ 
+ pub fn enabled() -> bool {
+-    crate::config::switch(SETTING).unwrap_or(false)
++    crate::config::switch(SETTING).unwrap_or(crate::embed::on())
++}
++
++/// Sooner in a host page, which saves as its own notes do and may take the view away at any time.
++fn rest() -> f64 {
++    if crate::embed::on() { 1.0 } else { REST }
+ }
+ 
+ /// The edits each tab is waiting to save.
+@@ -66,7 +71,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+         if w.mark != mark {
+             *w = Wait { mark, since: now, tried: false };
+         }
+-        let left = w.since + REST - now;
++        let left = w.since + rest() - now;
+         match () {
+             _ if w.tried => {}
+             _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
+diff --git c/apps/desktop/src/edit/markup.rs i/apps/desktop/src/edit/markup.rs
+index 0dd521a..6cf8d04 100644
+--- c/apps/desktop/src/edit/markup.rs
++++ i/apps/desktop/src/edit/markup.rs
+@@ -804,6 +804,58 @@ fn mark_selection(s: &mut App, tool: Tool) {
+     clear_selection(s);
+ }
+ 
++/// Link to note (a host's, `embed`), with text selected: highlighted, unless it is already, and the
++/// host told of it.
++pub fn link_selection(s: &mut App) {
++    let mut first = None;
++    if !selection_rects(s).is_empty() {
++        let _ = super::editor(s);
++    }
++    for (p, rects) in selection_rects(s) {
++        let r = match matching_text_mark(s, p, Tool::Highlight, &rects) {
++            Some((r, _)) => Some(r),
++            None => {
++                let m = markup(s, Shape::Highlight(rects));
++                add(s, p, m)
++            }
++        };
++        first = first.or(r.map(|r| (p, r)));
++    }
++    clear_selection(s);
++    s.edit.mk.picked = first;
++    link_picked(s, reader_mobile_view::host_links::Why::Link);
++}
++
++/// Tells the host of the picked highlight.
++pub fn link_picked(s: &App, why: reader_mobile_view::host_links::Why) {
++    use reader_mobile_view::host_links;
++    let Some((page, a)) = picked_annot(s) else { return };
++    let Some(tab) = s.tab() else { return };
++    if let (Some(doc), Some(ed)) = (&tab.doc, &tab.edit.editor) {
++        host_links::tell(host_links::describe(&ed.doc, doc, page, &a, why, [0.0; 2]));
++    }
++}
++
++/// What the host asks of a highlight: shown and picked, or deleted.
++pub fn host_ask(s: &mut App, ask: &reader_mobile_view::host_links::Ask) {
++    let found = super::editor(s).and_then(|ed| ask.find(&ed.doc)).map(|(p, a)| (p, a.annot, a.rect));
++    if ask.verb == "delete" {
++        if let Some((page, r, _)) = found {
++            super::apply(s, Op::DeleteAnnots { items: vec![(page, r)] });
++        }
++        return;
++    }
++    let (page, rect) = found.map_or((ask.page, ask.rect), |f| (f.0, Some(f.2)));
++    if s.edit.mk.tool != Tool::Select {
++        set_tool(s, Tool::Select);
++    }
++    crate::nav::jump(s, |s| s.go_to_page(page, rect.map(|r| (r[1] as f32 - 80.0).max(0.0))));
++    s.edit.mk.picked = found.map(|f| (f.0, f.1));
++    if found.is_some() {
++        link_picked(s, reader_mobile_view::host_links::Why::Shown);
++    }
++}
++
+ /// Add note, with text selected: one highlight that carries the note (as Preview and Edge make
+ /// it), its bubble open for the words; a selection over pages, one highlight a page,
+ /// the first carrying it.
+@@ -1291,6 +1343,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
      found.is_some()
  }
  
@@ -50,7 +173,7 @@ index 0dd521a..3e2b9b0 100644
  fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
      let tab = s.tab()?;
      let l = &tab.view.layout;
-@@ -1664,6 +1673,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1664,6 +1725,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                      close_note(s);
                      s.edit.mk.picked = None;
                      (s.edit.mk.ink_open, s.edit.mk.fill_open) = (false, false);
@@ -58,7 +181,7 @@ index 0dd521a..3e2b9b0 100644
                      s.edit.mk.drawing = Some((page, vec![pt]));
                  }
                  Phase::Move => {
-@@ -1673,6 +1683,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1673,6 +1735,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              Tool::Ink => {
                                  if pts.last().is_none_or(|l| (l[0] - pt[0]).abs() + (l[1] - pt[1]).abs() > 0.5) {
                                      pts.push(pt);
@@ -66,7 +189,7 @@ index 0dd521a..3e2b9b0 100644
                                  }
                              }
                              _ => {
-@@ -1697,7 +1708,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1697,7 +1760,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              return true;
                          }
                          let shape = match tool {
@@ -82,12 +205,32 @@ index 0dd521a..3e2b9b0 100644
                              Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
                              Tool::Ellipse if size > 2.0 && r[2] > r[0] && r[3] > r[1] => Some(Shape::Circle(r)),
                              Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
-diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
+@@ -2561,7 +2631,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+     let (mut rows, fonts) = if let Shape::FreeText { size, ref font, .. } = m.shape { text_rows(s, Some(page), size, font, now, Some(m.color)) } else { (Rows::new(), Vec::new()) };
+     if words {
+         let label = if m.contents.is_some() || matches!(m.shape, Shape::Note(_)) { t::markup_edit_text() } else { t::add_note() };
+-        rows = rows.item(Item::new("words", label).icon(&super::text_edit::ICON)).group();
++        rows = rows
++            .item_if(crate::embed::on(), Item::new("link-note", reader_mobile_view::host_links::LABEL).icon(&reader_mobile_view::host_links::LINK))
++            .item(Item::new("words", label).icon(&super::text_edit::ICON))
++            .group();
+     }
+     if !matches!(m.shape, Shape::FreeText { .. }) {
+         rows = rows.item(colour_item(now, None, light));
+@@ -2583,6 +2656,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+     let rows = rows.group().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
+     crate::own_menu::open(s, t::colour(), rows, at, move |s, picked, tx| match picked {
+         "words" => open_note(s),
++        "link-note" => link_picked(s, reader_mobile_view::host_links::Why::Tap),
+         "copy" => super::text_box::copy(s, tx),
+         "delete" => delete_picked(s),
+         "fill-none" => pick_fill(s, None),
+diff --git c/apps/desktop/src/embed.rs i/apps/desktop/src/embed.rs
 new file mode 100644
-index 0000000..94cdbd7
+index 0000000..fe35122
 --- /dev/null
-+++ b/apps/desktop/src/embed.rs
-@@ -0,0 +1,58 @@
++++ i/apps/desktop/src/embed.rs
+@@ -0,0 +1,101 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
 +use rune_kit::Kit;
@@ -132,12 +275,24 @@ index 0000000..94cdbd7
 +#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
 +export function inkTake() { const h = globalThis.__DL_HOST; return h?.inkTake ? h.inkTake() : new Float64Array(0); }
 +export function inkView(v) { globalThis.__DL_HOST?.inkView?.(v); }
++export function hostSave(b) { globalThis.__DL_HOST?.save(b.slice().buffer); }
++export function hostAsk() { return globalThis.__DL_HOST?.asks?.shift() ?? ""; }
++export function hostMark(why, page, id, at, text, color) { globalThis.__DL_HOST?.mark?.({ why, page, id, rect: at.slice(0, 4), at: at.slice(4), text, color }); }
++export function hostWake(wake) { if (globalThis.__DL_HOST) globalThis.__DL_HOST.wake ??= wake; }
 +export function inkWaker(wake, place, halt) { if (globalThis.__DL_HOST) Object.assign(globalThis.__DL_HOST, { wake, place, halt }); }
 +"#)]
 +extern "C" {
 +    /// The strokes the host has drawn since it was last asked (`MobileView::host_ink`).
 +    #[wasm_bindgen(js_name = inkTake)]
 +    pub fn ink_take() -> Vec<f64>;
++    #[wasm_bindgen(js_name = hostSave)]
++    fn host_save(bytes: &[u8]);
++    #[wasm_bindgen(js_name = hostAsk)]
++    fn host_ask() -> String;
++    #[wasm_bindgen(js_name = hostMark)]
++    fn host_mark(why: u8, page: u32, id: &str, at: &[f64], text: &str, color: &str);
++    #[wasm_bindgen(js_name = hostWake)]
++    fn host_wake(wake: wasm_bindgen::JsValue);
 +    /// Whether the pen is out (`MobileView::ink_view`).
 +    #[wasm_bindgen(js_name = inkView)]
 +    pub fn ink_view(view: &[f64]);
@@ -146,10 +301,82 @@ index 0000000..94cdbd7
 +    /// And where the pages are right now, and how to stop them coasting (`host_ink`).
 +    pub fn ink_waker(wake: wasm_bindgen::JsValue, place: wasm_bindgen::JsValue, halt: wasm_bindgen::JsValue);
 +}
-diff --git a/apps/desktop/src/lib.rs b/apps/desktop/src/lib.rs
++
++/// What the host asks of a highlight, one at a time (`host_links::Ask`).
++#[cfg(target_arch = "wasm32")]
++pub fn take_ask() -> Option<reader_mobile_view::host_links::Ask> {
++    reader_mobile_view::host_links::Ask::parse(&host_ask())
++}
++#[cfg(not(target_arch = "wasm32"))]
++pub fn take_ask() -> Option<reader_mobile_view::host_links::Ask> { None }
++
++/// The host's own document, saved.
++pub fn save(_bytes: &[u8]) {
++    #[cfg(target_arch = "wasm32")]
++    host_save(_bytes);
++}
++
++/// Hands the host the highlights there is something to do with.
++pub fn tell_marks() {
++    for _m in reader_mobile_view::host_links::take() {
++        #[cfg(target_arch = "wasm32")]
++        host_mark(_m.why as u8, _m.page as u32, &_m.id, &_m.at, &_m.text, &_m.color);
++    }
++}
++
++/// Lets the host have its asks read now, in the desktop layout (`ink_waker` in the other).
++pub fn wakes() {
++    #[cfg(target_arch = "wasm32")]
++    {
++        static ONCE: std::sync::Once = std::sync::Once::new();
++        ONCE.call_once(|| host_wake(wasm_bindgen::closure::Closure::<dyn Fn()>::new(crate::boot::wake).into_js_value()));
++    }
++}
+diff --git c/apps/desktop/src/files/memory.rs i/apps/desktop/src/files/memory.rs
+index 28ae45b..b0e1737 100644
+--- c/apps/desktop/src/files/memory.rs
++++ i/apps/desktop/src/files/memory.rs
+@@ -27,6 +27,8 @@ struct Held {
+     files: HashMap<PathBuf, Arc<Vec<u8>>>,
+     /// Where each file's saves go (Save As); a download otherwise.
+     targets: HashMap<PathBuf, FileHandle>,
++    /// The document a host page gave (`embed`): its saves go back to the host.
++    own: Option<PathBuf>,
+     /// Temporary files beside a document (`temp_beside`), kept until replaced or removed.
+     temps: HashSet<PathBuf>,
+     /// Paths with an async browser write in flight (count per path), kept until `poll` drains it.
+@@ -85,6 +87,9 @@ pub fn hold(name: &str, bytes: Vec<u8>) -> PathBuf {
+     with(|h| {
+         let path = (1..).map(|n| if n == 1 { PathBuf::from(format!("/{name}")) } else { PathBuf::from(format!("/{n}/{name}")) }).find(|p| !h.files.contains_key(p) && !h.targets.contains_key(p)).expect("a free name");
+         h.files.insert(path.clone(), Arc::new(bytes));
++        if h.own.is_none() && crate::embed::on() {
++            h.own = Some(path.clone());
++        }
+         path
+     })
+ }
+@@ -244,6 +249,8 @@ fn deliver(path: &Path, bytes: &[u8]) {
+     }
+     if let Some(t) = with(|h| h.targets.get(path).cloned()) {
+         write_async(t, bytes.to_vec(), Some(path.to_path_buf()), None);
++    } else if with(|h| h.own.as_deref() == Some(path)) {
++        crate::embed::save(bytes);
+     }
+ }
+ 
+@@ -268,7 +275,7 @@ pub fn has_place(path: &Path) -> bool {
+     if crate::drive::writable(path) {
+         return true;
+     }
+-    with(|h| h.targets.contains_key(path))
++    with(|h| h.targets.contains_key(path) || h.own.as_deref() == Some(path))
+ }
+ 
+ /// Whether an untitled document's first save goes somewhere without asking: Google Drive's New
+diff --git c/apps/desktop/src/lib.rs i/apps/desktop/src/lib.rs
 index 6d73ed9..ea94216 100644
---- a/apps/desktop/src/lib.rs
-+++ b/apps/desktop/src/lib.rs
+--- c/apps/desktop/src/lib.rs
++++ i/apps/desktop/src/lib.rs
 @@ -59,6 +59,7 @@ pub mod nav;
  // The offers' queue: the default PDF reader's, then Connect OpenCode's.
  #[cfg(feature = "fs")]
@@ -158,10 +385,10 @@ index 6d73ed9..ea94216 100644
  pub mod open_url;
  #[cfg(feature = "ocr-native")]
  pub mod ocr;
-diff --git a/apps/desktop/src/mobile_web.rs b/apps/desktop/src/mobile_web.rs
-index 01148de..63dd693 100644
---- a/apps/desktop/src/mobile_web.rs
-+++ b/apps/desktop/src/mobile_web.rs
+diff --git c/apps/desktop/src/mobile_web.rs i/apps/desktop/src/mobile_web.rs
+index 01148de..569b91c 100644
+--- c/apps/desktop/src/mobile_web.rs
++++ i/apps/desktop/src/mobile_web.rs
 @@ -257,6 +257,14 @@ fn init() -> Browser {
      crate::store::start();
      let mut reader = MobileView::new();
@@ -177,7 +404,7 @@ index 01148de..63dd693 100644
      reader.set_tablet_hint(tablet());
      let tab_layout = crate::store::state().get("tablet_tabs").unwrap_or(reader.tab_layout);
      reader.tab_layout = tab_layout;
-@@ -427,6 +435,17 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -427,6 +435,24 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
              ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
          }
      }
@@ -188,6 +415,13 @@ index 01148de..63dd693 100644
 +            changed = true;
 +        }
 +        crate::embed::ink_view(&s.ink_view());
++        if s.has_document()
++            && let Some(ask) = crate::embed::take_ask()
++        {
++            s.host_ask(&ask);
++            changed = true;
++        }
++        crate::embed::tell_marks();
 +    }
 +    if s.single && s.autosave(now) {
 +        tx.wake_after(std::time::Duration::from_millis(300));
@@ -195,7 +429,7 @@ index 01148de..63dd693 100644
      while let Some((request, group)) = s.take_group_request() {
          let saving = s.saving_request(&request);
          let sign_image = matches!(&request, Request::SignImage);
-@@ -540,8 +559,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -540,8 +566,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
      }
      // An IndexedDB read can install a document after the last input event.
      // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
@@ -208,10 +442,10 @@ index 01148de..63dd693 100644
      changed | s.poll(now, tx)
  }
  pub fn run() {
-diff --git a/crates/mobile-view/src/editing.rs b/crates/mobile-view/src/editing.rs
+diff --git c/crates/mobile-view/src/editing.rs i/crates/mobile-view/src/editing.rs
 index a1e787a..a51f278 100644
---- a/crates/mobile-view/src/editing.rs
-+++ b/crates/mobile-view/src/editing.rs
+--- c/crates/mobile-view/src/editing.rs
++++ i/crates/mobile-view/src/editing.rs
 @@ -83,6 +83,27 @@ impl MobileView {
          self.error = None;
          Ok(bytes)
@@ -240,10 +474,10 @@ index a1e787a..a51f278 100644
      pub(super) fn send_pdf(&mut self, request: fn(String, Vec<u8>) -> Request) {
          match self.save_bytes() {
              Ok(bytes) => {
-diff --git a/crates/mobile-view/src/gesture.rs b/crates/mobile-view/src/gesture.rs
+diff --git c/crates/mobile-view/src/gesture.rs i/crates/mobile-view/src/gesture.rs
 index f5055d5..75a77d5 100644
---- a/crates/mobile-view/src/gesture.rs
-+++ b/crates/mobile-view/src/gesture.rs
+--- c/crates/mobile-view/src/gesture.rs
++++ i/crates/mobile-view/src/gesture.rs
 @@ -19,6 +19,19 @@ const FRICTION: f32 = 2.002_002_7;
  const SAMPLE_WINDOW: f64 = 0.096;
  const STOP: f32 = 18.;
@@ -333,11 +567,11 @@ index f5055d5..75a77d5 100644
          let g = &mut self.gesture;
          if matches!(g.mode, Mode::Pending) {
              if now - g.down >= HOLD && self.sign.pending.is_none() {
-diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
+diff --git c/crates/mobile-view/src/host_ink.rs i/crates/mobile-view/src/host_ink.rs
 new file mode 100644
 index 0000000..b434a89
 --- /dev/null
-+++ b/crates/mobile-view/src/host_ink.rs
++++ i/crates/mobile-view/src/host_ink.rs
 @@ -0,0 +1,156 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
@@ -495,19 +729,272 @@ index 0000000..b434a89
 +        self.apply(Op::DeleteAnnots { items })
 +    }
 +}
-diff --git a/crates/mobile-view/src/lib.rs b/crates/mobile-view/src/lib.rs
-index 2ada37e..d09f48c 100644
---- a/crates/mobile-view/src/lib.rs
-+++ b/crates/mobile-view/src/lib.rs
-@@ -4,6 +4,7 @@ mod editing;
+diff --git c/crates/mobile-view/src/host_links.rs i/crates/mobile-view/src/host_links.rs
+new file mode 100644
+index 0000000..5355122
+--- /dev/null
++++ i/crates/mobile-view/src/host_links.rs
+@@ -0,0 +1,246 @@
++//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
++//! back from a link to the highlight. Used by this layout and the desktop's.
++use super::*;
++use reader_ops::edit::annots::{self, Markup, PageAnnot, Shape};
++use reader_ops::edit::redact::text_under;
++use std::cell::RefCell;
++
++pub static LINK: rune::Icon = rune::Icon {
++    name: "host-link",
++    view: 16.,
++    body: r#"<path d="M6.8 9.2a2.7 2.7 0 0 0 3.8 0l2.2-2.2a2.7 2.7 0 0 0-3.8-3.8l-.9.9M9.2 6.800a2.7 2.700 0 0 0-3.800 0L3.200 9a2.700 2.700 0 0 0 3.800 3.800l.9-.9" fill="none" stroke="currentColor" stroke-linecap="round"/>"#,
++};
++pub const LABEL: &str = "Link to note";
++
++/// Why the host is told of a highlight.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum Why {
++    /// A link to it is wanted.
++    Link = 0,
++    /// It was tapped: the host shows what can be done with it.
++    Tap = 1,
++    /// A link led to it: the host points it out.
++    Shown = 2,
++}
++
++pub struct HostMark {
++    pub why: Why,
++    pub page: usize,
++    /// Its `/NM`, which saving keeps (its object number changes); empty when it has none.
++    pub id: String,
++    /// Its rectangle in the page's points, then the point tapped on the surface.
++    pub at: [f64; 6],
++    pub text: String,
++    /// `#RRGGBB`.
++    pub color: String,
++}
++
++/// What the host asks: `go` to a highlight or `delete` it.
++pub struct Ask {
++    pub verb: String,
++    pub page: usize,
++    pub id: String,
++    pub rect: Option<[f64; 4]>,
++}
++
++impl Ask {
++    /// `verb`, page (from 0), id and `x0 y0 x1 y1` (or nothing), between tabs.
++    pub fn parse(s: &str) -> Option<Ask> {
++        let mut parts = s.split('\t');
++        let (verb, page, id) = (parts.next()?, parts.next()?.parse().ok()?, parts.next()?);
++        let rect: Vec<f64> = parts.next().unwrap_or_default().split(' ').filter_map(|v| v.parse().ok()).collect();
++        Some(Ask { verb: verb.into(), page, id: id.into(), rect: rect.try_into().ok() })
++    }
++
++    /// The highlight meant: by its name on any page (pages may have moved), else by its place.
++    pub fn find(&self, ed: &EditDoc) -> Option<(usize, PageAnnot)> {
++        if !self.id.is_empty() {
++            let n = ed.page_count();
++            let pages = std::iter::once(self.page).filter(|p| *p < n).chain((0..n).filter(|p| *p != self.page));
++            for page in pages {
++                if let Some(r) = annots::refs(ed, page).into_iter().find(|r| annots::name_of(ed, *r).as_deref() == Some(&self.id)) {
++                    return annots::list(ed, page).ok()?.into_iter().find(|a| a.annot == r).map(|a| (page, a));
++                }
++            }
++        }
++        let want = self.rect?;
++        let near = |r: &[f64; 4]| r.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1.5);
++        annots::list(ed, self.page).ok()?.into_iter().find(|a| lines(a).is_some() && near(&a.rect)).map(|a| (self.page, a))
++    }
++}
++
++/// A text mark's lines.
++pub fn lines(a: &PageAnnot) -> Option<&Vec<[f64; 4]>> {
++    match &a.markup.as_ref()?.shape {
++        Shape::Highlight(l) | Shape::Underline(l) | Shape::StrikeOut(l) | Shape::Squiggly(l) if !l.is_empty() => Some(l),
++        _ => None,
++    }
++}
++
++/// Lines of text as one passage: a word broken over two lines is whole again.
++fn passage(lines: Vec<String>) -> String {
++    let mut out = String::new();
++    for l in lines {
++        if out.ends_with('-') && l.starts_with(char::is_lowercase) {
++            out.pop();
++        } else if !out.is_empty() {
++            out.push(' ');
++        }
++        out.push_str(&l);
++    }
++    out
++}
++
++pub fn describe(ed: &EditDoc, doc: &Document, page: usize, a: &PageAnnot, why: Why, at: [f64; 2]) -> HostMark {
++    let text = lines(a).and_then(|l| text_under(doc, &[(page, l.clone())]).ok()).map(passage).unwrap_or_default();
++    let c = a.markup.as_ref().map_or([1., 0.83, 0.23], |m: &Markup| m.color).map(|v| (v.clamp(0., 1.) * 255.).round() as u8);
++    let [x0, y0, x1, y1] = a.rect;
++    HostMark {
++        why,
++        page,
++        id: annots::name_of(ed, a.annot).unwrap_or_default(),
++        at: [x0, y0, x1, y1, at[0], at[1]],
++        text,
++        color: format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
++    }
++}
++
++thread_local! {
++    static MARKS: RefCell<Vec<HostMark>> = const { RefCell::new(Vec::new()) };
++}
++pub fn tell(mark: HostMark) {
++    MARKS.with_borrow_mut(|m| m.push(mark));
++}
++/// What there is to tell the host since it was last asked.
++pub fn take() -> Vec<HostMark> {
++    MARKS.take()
++}
++
++impl MobileView {
++    fn tell_of(&mut self, page: usize, annot: &PageAnnot, why: Why, at: [f64; 2]) {
++        if let (Some(ed), Some(doc)) = (&self.edit, &self.doc) {
++            tell(describe(ed, doc, page, annot, why, at));
++        }
++    }
++
++    /// Highlights the selection, unless it lies in a highlight already, and has the host link to it.
++    pub(crate) fn link_selection(&mut self) {
++        if let Err(e) = self.link_selected() {
++            self.report(e);
++        }
++        self.selection = None;
++    }
++
++    fn link_selected(&mut self) -> Result<(), String> {
++        let Some((page, first)) = self.first_rect() else { return Err("no selection".into()) };
++        let inner = self.selected_rects();
++        let within = |a: &PageAnnot| {
++            let Some(l) = lines(a) else { return false };
++            inner.iter().all(|(p, r)| {
++                *p == page && l.iter().any(|e| f64::from(r.x0) >= e[0] - 1.5 && f64::from(r.y0) >= e[1] - 1.5 && f64::from(r.x1) <= e[2] + 1.5 && f64::from(r.y1) <= e[3] + 1.5)
++            })
++        };
++        let had = annots::list(self.editor()?, page).map_err(|e| e.to_string())?.into_iter().find(within);
++        let annot = match had {
++            Some(a) => a,
++            None => {
++                self.mark(Tool::Highlight)?;
++                let ed = self.editor()?;
++                let new = annots::refs(ed, page).last().copied();
++                let all = annots::list(ed, page).map_err(|e| e.to_string())?;
++                all.into_iter().find(|a| Some(a.annot) == new).ok_or("no highlight")?
++            }
++        };
++        self.tell_of(page, &annot, Why::Link, [f64::from(first.x0), f64::from(first.y0)]);
++        Ok(())
++    }
++
++    /// A tap on a text mark is the host's to answer.
++    pub(crate) fn tap_mark(&mut self, page: usize, p: Point, at: Point) -> bool {
++        let near = |r: &[f32; 4]| p.x >= r[0] - 1. && p.x <= r[2] + 1. && p.y >= r[1] - 1. && p.y <= r[3] + 1.;
++        if !self.single || !self.is_editable() || !self.doc.as_ref().is_some_and(|d| d.annots(page).iter().any(|a| a.lines.iter().any(near))) {
++            return false;
++        }
++        let Ok(ed) = self.editor() else { return false };
++        let Some(r) = annots::pick(ed, page, [p.x.into(), p.y.into()]) else { return false };
++        let Some(a) = annots::list(ed, page).ok().and_then(|l| l.into_iter().find(|a| a.annot == r && lines(a).is_some())) else { return false };
++        self.tell_of(page, &a, Why::Tap, [at.x.into(), at.y.into()]);
++        true
++    }
++
++    pub fn has_document(&self) -> bool {
++        self.doc.is_some() && !self.layout.is_empty()
++    }
++
++    /// What the host asks of a highlight: shown, or deleted.
++    pub fn host_ask(&mut self, ask: &Ask) {
++        let found = self.editor().ok().and_then(|ed| ask.find(ed));
++        if ask.verb == "delete" {
++            if let Some((page, a)) = found
++                && let Err(e) = self.apply(Op::DeleteAnnots { items: vec![(page, a.annot)] })
++            {
++                self.report(e);
++            }
++            return;
++        }
++        let page = found.as_ref().map_or(ask.page, |f| f.0).min(self.layout.len().saturating_sub(1));
++        self.reading = false;
++        self.show(None);
++        self.goto(page);
++        if let Some(r) = found.as_ref().map(|f| f.1.rect).or(ask.rect) {
++            let top = self.layout.tops[page] + r[1] as f32 * self.zoom() - self.viewport[1] * 0.3;
++            let left = self.layout.lefts[page] + (r[0] + r[2]) as f32 / 2. * self.zoom() - self.viewport[0] / 2.;
++            self.scroll = [left, top];
++            self.pan(0., 0.);
++        }
++        if let Some((page, a)) = found {
++            self.tell_of(page, &a, Why::Shown, [0.; 2]);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn view() -> MobileView {
++        let mut s = MobileView::new();
++        s.single = true;
++        s.open_bytes("a.pdf", reader_ops::edit::blank_pdf(200., 200.)).expect("open");
++        s
++    }
++    fn highlight(s: &mut MobileView, r: [f64; 4]) {
++        let (id, date) = annots::stamp();
++        s.apply(Op::AddMarkup { page: 0, markup: Markup { shape: Shape::Highlight(vec![r]), ..Markup::default() }, id, date }).unwrap();
++    }
++
++    #[test]
++    fn a_link_finds_its_highlight_after_others_go_and_a_save() {
++        let mut s = view();
++        highlight(&mut s, [10., 10., 50., 20.]);
++        highlight(&mut s, [10., 40., 50., 50.]);
++        assert!(s.tap_mark(0, Point::new(20., 45.), Point::new(1., 2.)));
++        let mark = take().pop().unwrap();
++        assert!(mark.why == Why::Tap && !mark.id.is_empty() && mark.at[4..] == [1., 2.]);
++        assert!(s.tap_mark(0, Point::new(20., 15.), Point::new(0., 0.)));
++        let first = take().pop().unwrap();
++        s.host_ask(&Ask::parse(&format!("delete\t0\t{}\t", first.id)).unwrap());
++        let bytes = s.save_bytes().unwrap();
++        let mut again = view();
++        again.open_bytes("a.pdf", bytes).unwrap();
++        // The wrong page and no rectangle: the name alone finds it.
++        again.host_ask(&Ask::parse(&format!("go\t7\t{}\t", mark.id)).unwrap());
++        let shown = take().pop().unwrap();
++        assert!(shown.why == Why::Shown && shown.id == mark.id && shown.at[..4] == [9., 39., 51., 51.]);
++        again.host_ask(&Ask::parse(&format!("go\t0\t{}\t", first.id)).unwrap());
++        assert!(take().is_empty(), "the deleted one is not found");
++        // Without a name, by its place.
++        again.host_ask(&Ask::parse("go\t0\t\t9 39 51 51").unwrap());
++        assert_eq!(take().len(), 1);
++    }
++
++    #[test]
++    fn broken_words_are_whole_in_a_quote() {
++        assert_eq!(passage(vec!["the trans-".into(), "former is".into(), "new".into()]), "the transformer is new");
++    }
++}
+diff --git c/crates/mobile-view/src/lib.rs i/crates/mobile-view/src/lib.rs
+index 2ada37e..ac96a49 100644
+--- c/crates/mobile-view/src/lib.rs
++++ i/crates/mobile-view/src/lib.rs
+@@ -4,6 +4,8 @@ mod editing;
  mod export;
  mod forms;
  mod gesture;
 +pub mod host_ink;
++pub mod host_links;
  mod markup;
  mod navigation;
  mod ocr;
-@@ -282,6 +283,12 @@ pub struct MobileView {
+@@ -282,6 +284,12 @@ pub struct MobileView {
      paint: render::Paint,
      /// A host rendering between frames can keep Home visible until the first previews land.
      pub hold_home: bool,
@@ -520,7 +1007,7 @@ index 2ada37e..d09f48c 100644
      /// While held, the Home recents as they were when the open began. Opening reorders or
      /// adds a row; shown at once, it pushes Home's buttons down for the frames before the reveal.
      opening: Option<Vec<recents::RecentFile>>,
-@@ -373,6 +380,9 @@ impl MobileView {
+@@ -373,6 +381,9 @@ impl MobileView {
              gesture: Default::default(),
              paint: Default::default(),
              hold_home: false,
@@ -530,7 +1017,7 @@ index 2ada37e..d09f48c 100644
              opening: None,
              requests: Default::default(),
              recents: Default::default(),
-@@ -526,10 +536,10 @@ impl MobileView {
+@@ -526,10 +537,10 @@ impl MobileView {
          reader_i18n::Language::current().rtl()
      }
      pub fn rail_active(&self) -> bool {
@@ -543,7 +1030,7 @@ index 2ada37e..d09f48c 100644
              && !self.rail_active()
              && (Self::tablet_landscape(self.window) || self.pages.len() > 1)
      }
-@@ -1418,6 +1428,9 @@ impl MobileView {
+@@ -1418,6 +1429,9 @@ impl MobileView {
          if offset != self.offset.get() {
              self.offset.snap(offset);
          }
@@ -553,7 +1040,7 @@ index 2ada37e..d09f48c 100644
      }
  
      pub fn pan(&mut self, dx: f32, dy: f32) {
-@@ -1436,7 +1449,9 @@ impl MobileView {
+@@ -1436,7 +1450,9 @@ impl MobileView {
          let widest = self.layout.sizes.iter().map(|s| s.w).fold(1., f32::max);
          let [top, right, bottom, left] = self.view_insets();
          self.fit = ((self.viewport[0] - 16. - right - left).max(1.) / widest).clamp(0.01, 8.);
@@ -564,10 +1051,19 @@ index 2ada37e..d09f48c 100644
          self.layout = Layout::new(self.layout.sizes.clone(), z, self.viewport, self.scale);
          // Reserve just the leading and trailing gutters. Pages scroll under the bars;
          // hiding the chrome never shifts text out from under a finger.
-diff --git a/crates/mobile-view/src/markup.rs b/crates/mobile-view/src/markup.rs
+@@ -1641,7 +1657,7 @@ impl MobileView {
+                     self.show(Some(Sheet::Note));
+                     return;
+                 }
+-                if !(self.is_editable() && self.activate_field(page, p)) && !self.activate_link(page, p) {
++                if !self.tap_mark(page, p, at) && !(self.is_editable() && self.activate_field(page, p)) && !self.activate_link(page, p) {
+                     self.chrome = !self.chrome;
+                 }
+             }
+diff --git c/crates/mobile-view/src/markup.rs i/crates/mobile-view/src/markup.rs
 index 82929a1..96452c6 100644
---- a/crates/mobile-view/src/markup.rs
-+++ b/crates/mobile-view/src/markup.rs
+--- c/crates/mobile-view/src/markup.rs
++++ i/crates/mobile-view/src/markup.rs
 @@ -39,9 +39,15 @@ impl Swatch {
  // texture set lands. Coordinates are page-local, so pinch and pan stay live.
  pub(super) enum Feedback {
@@ -614,10 +1110,10 @@ index 82929a1..96452c6 100644
          }
          self.stroke.clear();
          Ok(())
-diff --git a/crates/mobile-view/src/ui.rs b/crates/mobile-view/src/ui.rs
+diff --git c/crates/mobile-view/src/ui.rs i/crates/mobile-view/src/ui.rs
 index b5154f7..3bd2076 100644
---- a/crates/mobile-view/src/ui.rs
-+++ b/crates/mobile-view/src/ui.rs
+--- c/crates/mobile-view/src/ui.rs
++++ i/crates/mobile-view/src/ui.rs
 @@ -346,6 +346,9 @@ impl<H: Host> Ui<'_, H> {
                      TouchPhase::Cancelled => Phase::Cancel,
                  };
@@ -680,11 +1176,33 @@ index b5154f7..3bd2076 100644
              }
              canvas = canvas.child(self.committed(page, i, z));
          }
-diff --git a/crates/mobile-view/src/ui/bars.rs b/crates/mobile-view/src/ui/bars.rs
-index bb3f897..9a96cb8 100644
---- a/crates/mobile-view/src/ui/bars.rs
-+++ b/crates/mobile-view/src/ui/bars.rs
-@@ -169,7 +169,7 @@ impl<H: Host> Ui<'_, H> {
+diff --git c/crates/mobile-view/src/ui/bars.rs i/crates/mobile-view/src/ui/bars.rs
+index bb3f897..02ec674 100644
+--- c/crates/mobile-view/src/ui/bars.rs
++++ i/crates/mobile-view/src/ui/bars.rs
+@@ -131,8 +131,11 @@ impl<H: Host> Ui<'_, H> {
+             && let Some([a, b]) = s.handle_points()
+         {
+             let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
+-            let mut actions = pill(y, width.min(360.)).key("selection-actions");
++            let mut actions = pill(y, width.min(if s.single { 408. } else { 360. })).key("selection-actions");
+             let editable = s.is_editable();
++            if editable && s.single {
++                actions = actions.child(self.glyph(host_links::LABEL, &host_links::LINK, MobileView::link_selection).grow(1.));
++            }
+             if editable {
+                 for (name, glyph, tool) in [
+                     (t::mobile_highlight(), &icons::HIGHLIGHT, Tool::Highlight),
+@@ -145,7 +148,7 @@ impl<H: Host> Ui<'_, H> {
+                 }
+             }
+             actions = actions.child(self.glyph(t::copy(), &ic::COPY, MobileView::copy).grow(1.));
+-            if editable && width >= 344. {
++            if editable && width >= if s.single { 392. } else { 344. } {
+                 actions = actions.child(
+                     self.button(t::mobile_colour(), |s| s.show(Some(Sheet::Colour)))
+                         .w(48.)
+@@ -169,7 +172,7 @@ impl<H: Host> Ui<'_, H> {
                      .child(self.primary(t::done(), MobileView::back)),
              );
          }
@@ -693,3 +1211,22 @@ index bb3f897..9a96cb8 100644
              let mut controls = pill(y, (width - 32.).min(400.)).key("active-tool");
              if matches!(t, Tool::Highlight | Tool::Underline | Tool::Strikeout) {
                  for (mark, glyph) in [(Tool::Highlight, &icons::HIGHLIGHT), (Tool::Underline, &icons::UNDERLINE), (Tool::Strikeout, &icons::STRIKE)] {
+diff --git c/crates/ops/src/edit/annots.rs i/crates/ops/src/edit/annots.rs
+index b713e1d..396e389 100644
+--- c/crates/ops/src/edit/annots.rs
++++ i/crates/ops/src/edit/annots.rs
+@@ -2398,6 +2398,14 @@ pub fn refs(d: &EditDoc, page: usize) -> Vec<Ref> {
+     d.page(page).map(|pr| annots(d, pr).1.into_iter().filter_map(|o| if let Obj::Ref(r) = o { Some(r) } else { None }).collect()).unwrap_or_default()
+ }
+ 
++/// Annotation `r`'s unique name (`/NM`): saving keeps it, where object numbers change.
++pub fn name_of(d: &EditDoc, r: Ref) -> Option<String> {
++    match d.dget(&d.get_dict(r)?, b"NM")? {
++        Obj::Str(s) => Some(decode_text(&s)).filter(|n| !n.trim().is_empty()),
++        _ => None,
++    }
++}
++
+ /// Whether `list` gives annotation `r`.
+ pub fn listed(d: &EditDoc, r: Ref) -> bool {
+     d.get_dict(r).is_some_and(|a| shown(d, &a).is_some())

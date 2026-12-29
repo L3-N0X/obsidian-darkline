@@ -3,11 +3,11 @@ const l=await (await fetch("http://127.0.0.1:9401/json")).json();const t0=l.find
 const ev=async e=>{const r=await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true,userGesture:true});return r.result?.result?.value??r.result?.exceptionDetails?.exception?.description};
 const open=f=>ev(`(async()=>{window.__spike=[];await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("${f}"));for(let i=0;i<150&&!window.__spike.some(x=>x.ev==='present');i++)await new Promise(r=>setTimeout(r,100));await new Promise(r=>setTimeout(r,2500))})()`);
 const log=()=>ev(`JSON.stringify(window.__spike.filter(x=>/reload|foreign|save|error|reject|present/.test(x.ev)).map(x=>x.ev))`);
-const push=(a,b)=>x(S+"/t.sh",["push",`${S}/phonevault/DarklineTest/${a}`,`/sdcard/Documents/DarklineTest/${b}`]);
+const push=(a,b)=>x("adb",[...(process.env.DEV?["-s",process.env.DEV]:[]),"push",`${S}/phonevault/DarklineTest/${a}`,`/sdcard/Documents/DarklineTest/${b}`]);
 await open("ExtA.pdf");
 // pinch out
 const c=[690,520];const t=(type,d)=>send("Input.dispatchTouchEvent",{type,touchPoints:d===null?[]:[{x:c[0]-d,y:c[1],id:1},{x:c[0]+d,y:c[1],id:2}]});await t("touchStart",400);for(let d=390;d>=130;d-=13){await t("touchMove",d);await zz(16)}await t("touchEnd",null);await zz(2500);
-fs.writeFileSync(S+"/zoom.png",x(S+"/t.sh",["exec-out","screencap","-p"],{maxBuffer:3e7}));
+fs.writeFileSync(S+"/zoom.png",x("adb",[...(process.env.DEV?["-s",process.env.DEV]:[]),"exec-out","screencap","-p"],{maxBuffer:3e7}));
 push("Sample.pdf","ExtA.pdf");await zz(5000);console.log("clean, changed outside:",await log(),"pages:",await ev(`[...document.querySelector('.workspace-leaf.mod-active iframe').contentWindow.document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).find(b=>/von|of/.test(b))`));
 await open("ExtB.pdf");
 const b=await ev(`(()=>{const f=document.querySelector('.workspace-leaf.mod-active iframe'),o=f.getBoundingClientRect();const b=[...f.contentWindow.document.querySelectorAll('button')].find(b=>/^Zeichnen$/.test(b.getAttribute('aria-label')||b.textContent));const r=b.getBoundingClientRect();return [o.x+r.x+r.width/2,o.y+r.y+r.height/2]})()`);

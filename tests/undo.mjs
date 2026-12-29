@@ -1,5 +1,5 @@
 // undo.mjs <file>: undo and redo of ink already in the page and not yet, across a scroll. Needs the tablet awake, adb forward 9401.
-import {execFileSync as x} from "child_process"; const file=process.argv[2], ADB=["-s",process.env.DEV??""];
+import {execFileSync as x} from "child_process"; const file=process.argv[2], ADB=process.env.DEV?["-s",process.env.DEV]:[];
 const zz=ms=>new Promise(r=>setTimeout(r,ms)); setTimeout(()=>{console.log("timeout");process.exit(2)},75000);
 const sh=c=>x("adb",[...ADB,"shell",c]).toString();
 const l=await (await fetch("http://127.0.0.1:9401/json")).json();const ws=new WebSocket(l.find(t=>t.url.startsWith("http://localhost")).webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const w={};ws.onmessage=m=>{const d=JSON.parse(m.data);w[d.id]?.(d)};const send=(method,params={})=>new Promise(r=>{w[++id]=r;ws.send(JSON.stringify({id,method,params}))});
@@ -24,7 +24,7 @@ const count=()=>{x("adb",[...ADB,"pull",`/sdcard/Documents/DarklineTest/${file}`
 // how long after a click the screen last changed: raw screenshots of the page area
 const cap=()=>{const b=x("adb",[...ADB,"exec-out","screencap"],{maxBuffer:5e7});return b.subarray(16+2944*4*500,16+2944*4*1500)};
 const timed=async(q)=>{const c0=cap(),t=Date.now();await click(q);const s=[];for(let i=0;i<9;i++){const a=Date.now()-t;s.push([a,cap()])}const last=s.at(-1)[1],k=s.findIndex(([,b])=>b.equals(last));return {changed:!c0.equals(last),finalSeenAtMs:s[k][0]}};
-let bad=0;const is=async(what,want)=>{const n=count();if(n!==want)bad++;console.log(n===want?"PASS":"FAIL",what,n,"want",want)};
+const had=count();let bad=0;const is=async(what,want)=>{const n=count()-had;if(n!==want)bad++;console.log(n===want?"PASS":"FAIL",what,n,"want",want)};
 const line=(x,y)=>sh(`input stylus swipe ${[x,y,x,y+90].map(v=>Math.round(v*R)).join(" ")} 150`);
 for(const d of [-150,-100,-50]) line(cx+d,300);
 await zz(4500); await is("three written",3);

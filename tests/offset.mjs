@@ -1,6 +1,6 @@
 // offset.mjs <file>: writes with Android's own stylus events after scrolling and zooming, and checks
 // that the ink in the saved PDF is where the pen was. Needs the tablet awake, adb forward 9401.
-import {execFileSync as x} from "child_process"; const file=process.argv[2], ADB=["-s",process.env.DEV??""];
+import {execFileSync as x} from "child_process"; const file=process.argv[2], ADB=process.env.DEV?["-s",process.env.DEV]:[];
 const zz=ms=>new Promise(r=>setTimeout(r,ms)); setTimeout(()=>{console.log("timeout");process.exit(2)},75000);
 const sh=c=>x("adb",[...ADB,"shell",c]).toString();
 const l=await (await fetch("http://127.0.0.1:9401/json")).json();const ws=new WebSocket(l.find(t=>t.url.startsWith("http://localhost")).webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const w={};ws.onmessage=m=>{const d=JSON.parse(m.data);w[d.id]?.(d)};const send=(method,params={})=>new Promise(r=>{w[++id]=r;ws.send(JSON.stringify({id,method,params}))});

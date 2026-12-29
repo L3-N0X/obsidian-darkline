@@ -1,5 +1,6 @@
 (() => {
   const H = globalThis.__DL_HOST, BASE = globalThis.__DL_BASE = H.base; let consumer;
+  addEventListener("pointerdown", () => H.press?.(), { capture: true, passive: true }); // first, before the pen keeps it
   // A frame at a large tablet's full density is 4.6 million pixels, too many to scroll smoothly: the
   // quality setting says how many to draw.
   const full = devicePixelRatio, budget = H.pixels ? Math.sqrt(H.pixels / (innerWidth * innerHeight)) : full;
@@ -14,7 +15,9 @@
   globalThis.Worker = function (u, o) { const p = rel(u); H.log("worker", String(u)); if (p === null) return new W(u, o); return new W(H.worker(p), o); };
   Object.defineProperty(globalThis, "launchQueue", { value: { setConsumer(f) { f({ files: [{ getFile: async () => new File([await H.pdf()], H.name) }] }); } } });
   globalThis.showSaveFilePicker = async (o) => ({ kind: "file", name: o?.suggestedName ?? H.name, queryPermission: async () => "granted", requestPermission: async () => "granted", getFile: async () => new File([await H.pdf()], H.name),
-    createWritable: async () => { const parts = []; return { write: async (d) => { const x = d?.data ?? d; parts.push(x.slice ? x.slice() : x); }, truncate: async () => {}, seek: async () => {}, abort: async () => {}, close: async () => H.save(await new Blob(parts).arrayBuffer()) }; } });
+    createWritable: async () => { const parts = [], other = o?.suggestedName && o.suggestedName !== H.name; return { write: async (d) => { const x = d?.data ?? d; parts.push(x.slice ? x.slice() : x); }, truncate: async () => {}, seek: async () => {}, abort: async () => {}, close: async () => { const b = await new Blob(parts).arrayBuffer(); return other ? H.saveAs(o, b) : H.save(b); } }; } });
+  // Edits are saved as they rest, and a prompt to stay would keep Obsidian's own window from closing.
+  addEventListener("beforeunload", (e) => { H.flush?.(); e.stopImmediatePropagation(); }, { capture: true });
   if (H.bottom) { const s = document.createElement("style"); s.id="__inset"; s.textContent = `body > div[style*="safe-area"]{padding-bottom:${H.bottom}px !important}`; document.head.append(s); }
   // Palm rejection: the UI framework drops a pen stroke when any finger lands, so fingers are held
   // back while the pen is down and just after. A palm already resting is cancelled as the pen lands.
@@ -43,4 +46,13 @@
   addEventListener("visibilitychange", () => { if (document.hidden) H.flush?.(); });
   addEventListener("error", (e) => H.log("error", String(e.message)));
   addEventListener("unhandledrejection", (e) => H.log("reject", String(e.reason)));
+  // Points out the highlight a link led to, once the page has come to rest.
+  H.flash = (m) => {
+    if (!H.place) return; let last = "", still = 0;
+    const f = () => { const v = H.place(), k = v.join(); still = k === last ? still + 1 : 0; last = k; if (still < 3) return requestAnimationFrame(f);
+      for (let i = 1; i + 4 < v.length; i += 5) if (v[i] === m.page) { const [x0, y0, x1, y1] = m.rect, z = v[0], d = document.createElement("div");
+        d.style.cssText = `position:fixed;pointer-events:none;z-index:2147483646;left:${v[i + 1] + x0 * z - 6}px;top:${v[i + 2] + y0 * z - 6}px;width:${(x1 - x0) * z + 12}px;height:${(y1 - y0) * z + 12}px;border-radius:8px;box-sizing:border-box;border:3px solid ${H.theme.accent}`;
+        document.body.append(d); d.animate([{ opacity: 0, transform: "scale(1.08)" }, { opacity: 1, transform: "none", offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 1800).onfinish = () => d.remove(); } };
+    requestAnimationFrame(f);
+  };
 })();
