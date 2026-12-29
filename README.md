@@ -8,7 +8,7 @@ compiled to WebAssembly: reading, annotating, and writing with a pen.
 - `web-static/`: the web files of Darkline's release that need no build.
 - `patches/`: our changes to Darkline v1.9.2 and to its UI framework Rune, made on the `obsidian`
   branches of the clones in `darkline/` and `rune/` (not in this repository).
-- `scripts/engine.sh fast|small`: builds the engine. `scripts/pack.mjs fast|small`: packs it all into `dist/`.
+- `scripts/engine.sh fast|small|tiny`: builds the engine (`tiny` is what ships: as fast in use as the others, and the smallest). `scripts/pack.mjs fast|small|tiny`: packs it all into `dist/`.
 - `tests/`: checks run against Obsidian on an Android tablet over adb (`offset.mjs`, `undo.mjs`, ...).
 
 Everything the plugin needs is inside `main.js`: it downloads nothing to start. Text recognition

@@ -1,6 +1,6 @@
 // pack.mjs <fast|small|tiny> [brotli|gzip]: builds dist/{main.js,manifest.json,styles.css} from build/engine-<mode>.
 import fs from "fs"; import path from "path"; import zlib from "zlib"; import crypto from "crypto"; import esbuild from "esbuild";
-const root = path.resolve(import.meta.dirname, ".."), [mode = "small", codec = "brotli"] = process.argv.slice(2);
+const root = path.resolve(import.meta.dirname, ".."), [mode = "tiny", codec = "brotli"] = process.argv.slice(2);
 const eng = `${root}/build/engine-${mode}`, web = `${root}/build/web-${mode}`, cp = (a, b) => fs.cpSync(a, b, { recursive: true });
 fs.rmSync(web, { recursive: true, force: true }); cp(`${root}/web-static`, web); cp(`${eng}/app.js`, `${web}/app.js`); cp(`${eng}/snippets`, `${web}/snippets`);
 for (const d of fs.readdirSync(`${web}/snippets`).filter((d) => d.startsWith("reader-desktop-"))) for (const f of fs.readdirSync(`${web}/snippets/${d}`)) {
