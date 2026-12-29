@@ -2,12 +2,14 @@ import { Plugin, FileView, Notice, PluginSettingTab, Setting } from "obsidian";
 import { engine } from "./engine.js";
 import HOST from "./frame/host.js";
 import PEN from "./frame/pen.js";
+import { buttons, buttonSettings } from "./buttons.js";
 import { goal, Links, QUOTE } from "./links.js";
 import { PenBar } from "./pen-bar.js";
 import { penSettings } from "./pen-settings.js";
 import { PIXELS, QUALITY } from "./quality.js";
 
 const BASE = "https://darkline.invalid/app/"; // never fetched: host.js answers for it
+const KEPT = "reader-app:/:settings:v1"; // Darkline's own settings, as TOML
 class V extends FileView {
   getViewType() { return "darkline"; }
   canAcceptExtension(e) { return e === "pdf"; }
@@ -25,11 +27,11 @@ class V extends FileView {
     const nav = document.querySelector(".mobile-navbar"); const bottom = this.app.isMobile && nav?.getBoundingClientRect().height ? Math.max(0, Math.round(innerHeight - nav.getBoundingClientRect().top)) : 0; log("bottom", bottom);
     const hex = (v) => { const e = document.body.createDiv(); e.style.color = `var(${v})`; const m = getComputedStyle(e).color.match(/[\d.]+/g).map(Number); e.remove(); return "#" + m.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, "0")).join(""); };
     const theme = { base: hex("--background-primary"), deep: hex("--background-secondary"), raised: hex("--background-modifier-form-field"), text: hex("--text-normal"), muted: hex("--text-muted"), border: hex("--background-modifier-border"), accent: hex("--interactive-accent") };
-    localStorage.setItem("reader-app:/:settings:v1", `appearance = "${document.body.hasClass("theme-dark") ? "dark" : "light"}"\n`);
+    localStorage.setItem(KEPT, `appearance = "${document.body.hasClass("theme-dark") ? "dark" : "light"}"\n${this.plugin.settings.darkline}`);
     const host = { theme, base: BASE, bottom, pixels: PIXELS[this.plugin.settings.quality]?.(this.app.isMobile) ?? 0, name: file.name, log, read: async (p) => { const f = kit.get(p); if (!f) throw new Error(`no ${p}`); return f; }, pdf: () => this.app.vault.readBinary(file), worker: (p) => { const n = p.startsWith("sign") ? "sign" : "ocr"; return workers[n] ??= worker(n); },
       save: (b) => (host.last = (host.last ?? Promise.resolve()).catch(() => {}).then(() => this.write(file, host, b))),
       saveAs: (o, b) => this.writeNew(file, o, b) };
-    host.pen = this.plugin.settings.pen; host.press = () => this.bar?.close(); host.penState = (s) => this.bar?.state(s); host.mark = (m) => this.marked(file, host, m); host.asks = this.goal ? [this.ask("go", this.goal)] : []; this.goal = null; this.host = host; host.mtime = file.stat.mtime; this.toolbar(host); host.touched = -1e9; host.saved = 0;
+    host.pen = this.plugin.settings.pen; host.press = () => this.pressed(); host.buttons = this.plugin.settings.buttons.join(); host.penState = (s) => this.bar?.state(s); host.mark = (m) => this.marked(file, host, m); host.asks = this.goal ? [this.ask("go", this.goal)] : []; this.goal = null; this.host = host; host.mtime = file.stat.mtime; this.toolbar(host); host.touched = -1e9; host.saved = 0;
     window.__dlHost = host;
     f.srcdoc = new TextDecoder().decode(kit.get("index.html")).replace('<meta charset="utf-8">', `<meta charset="utf-8"><script>globalThis.__DL_HOST=parent.__dlHost;</script><script src="${blob([HOST, "\n", PEN])}"></script><script type="module" src="${script}"></script>`);
     log("srcdoc");
@@ -68,6 +70,8 @@ class V extends FileView {
     if ((h.saved >= h.touched || performance.now() - h.touched > 4000) && !h.unsaved?.()) { h.log("reload"); this.host = null; this.bar?.remove(); await this.onLoadFile(f); } else { // perhaps only a tap: look again once an edit would have been saved
       h.foreign = true; h.log("foreign"); setTimeout(() => { if (this.host === h && !h.warned && f === this.file) this.changed(f); }, 4500); }
   }
+  // A press in the PDF stays in its frame: without this, Obsidian's menus would stay open over it.
+  pressed() { this.bar?.close(); const body = this.contentEl.ownerDocument.body; const open = !!body.querySelector(".menu"); if (open) body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); return open; }
   toolbar(host) {
     this.bar?.remove(); this.contentEl.style.position = "relative"; this.contentEl.style.setProperty("--dl-inset", `${host.bottom}px`);
     this.bar = new PenBar(this.contentEl, host.pen, { undo: () => host.penUndo(), redo: () => host.penRedo(), done: () => host.penDone() }, () => this.plugin.save());
@@ -93,6 +97,7 @@ class Settings extends PluginSettingTab {
     const { containerEl: el, plugin } = this; el.empty();
     new Setting(el).setName("Page quality").setDesc("How finely pages are drawn. Finer looks sharper; coarser scrolls more smoothly, most of all on large tablets. Never changes the PDF itself.")
       .addDropdown((d) => d.addOptions(QUALITY).setValue(plugin.settings.quality).onChange(async (v) => { plugin.settings.quality = v; await plugin.save(); await plugin.reopen(); }));
+    buttonSettings(el, plugin.settings, () => { plugin.save(); for (const v of plugin.views()) { v.host.buttons = plugin.settings.buttons.join(); v.send("bar", { page: 0, id: v.host.buttons }); } });
     new Setting(el).setName("Quotes in notes").setDesc("What is added to a note for a highlight. Use {{text}}, {{link}}, {{page}}, {{file}} and {{color}}.")
       .addTextArea((x) => { x.setPlaceholder(QUOTE).setValue(plugin.settings.quote || QUOTE).onChange(async (v) => { plugin.settings.quote = v === QUOTE ? "" : v; await plugin.save(); }); x.inputEl.rows = 5; });
     new Setting(el).setName("Pen menu").setDesc("Pinned colours and thicknesses, as they were at first.")
@@ -103,12 +108,18 @@ class Settings extends PluginSettingTab {
 export default class DarklinePlugin extends Plugin {
   async onload() {
     const saved = (await this.loadData()) ?? {};
-    this.settings = { quality: "auto", quote: "", ...saved, pen: penSettings(saved.pen) };
+    this.settings = { quality: "auto", quote: "", darkline: "", ...saved, buttons: buttons(saved.buttons), pen: penSettings(saved.pen) };
     this.links = new Links(this);
+    // What is set inside Darkline, such as its desktop toolbar, belongs to the vault. Other vaults' windows share this storage: only what follows a touch here counts.
+    this.registerDomEvent(window, "storage", (e) => {
+      if (e.key !== KEPT || e.newValue === null || !this.views().some((v) => performance.now() - v.host.touched < 3000)) return;
+      const own = e.newValue.replace(/^appearance\s*=.*\n?/m, ""); if (own !== this.settings.darkline) { this.settings.darkline = own; this.save(); }
+    });
     this.addSettingTab(new Settings(this.app, this));
     this.registerView("darkline", (l) => new V(l, this));
     this.app.viewRegistry.unregisterExtensions(["pdf"]); this.registerExtensions(["pdf"], "darkline");
   }
+  views() { return this.app.workspace.getLeavesOfType("darkline").map((l) => l.view).filter((v) => v.host); }
   save() { return this.saveData(this.settings); }
   async reopen() { for (const l of this.app.workspace.getLeavesOfType("darkline")) await l.view.reopen?.(); }
   onunload() { this.app.viewRegistry.registerExtensions(["pdf"], "pdf"); }

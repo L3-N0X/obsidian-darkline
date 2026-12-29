@@ -95,10 +95,10 @@ index 4255642..ca38bb2 100644
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
 diff --git c/apps/desktop/src/edit/markup.rs i/apps/desktop/src/edit/markup.rs
-index 0dd521a..6cf8d04 100644
+index 0dd521a..8ee703d 100644
 --- c/apps/desktop/src/edit/markup.rs
 +++ i/apps/desktop/src/edit/markup.rs
-@@ -804,6 +804,58 @@ fn mark_selection(s: &mut App, tool: Tool) {
+@@ -804,6 +804,61 @@ fn mark_selection(s: &mut App, tool: Tool) {
      clear_selection(s);
  }
  
@@ -136,6 +136,9 @@ index 0dd521a..6cf8d04 100644
 +
 +/// What the host asks of a highlight: shown and picked, or deleted.
 +pub fn host_ask(s: &mut App, ask: &reader_mobile_view::host_links::Ask) {
++    if ask.verb == "bar" {
++        return; // the other layout's; this one has Customize toolbar…
++    }
 +    let found = super::editor(s).and_then(|ed| ask.find(&ed.doc)).map(|(p, a)| (p, a.annot, a.rect));
 +    if ask.verb == "delete" {
 +        if let Some((page, r, _)) = found {
@@ -157,7 +160,7 @@ index 0dd521a..6cf8d04 100644
  /// Add note, with text selected: one highlight that carries the note (as Preview and Edge make
  /// it), its bubble open for the words; a selection over pages, one highlight a page,
  /// the first carrying it.
-@@ -1291,6 +1343,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+@@ -1291,6 +1346,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
      found.is_some()
  }
  
@@ -173,7 +176,7 @@ index 0dd521a..6cf8d04 100644
  fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
      let tab = s.tab()?;
      let l = &tab.view.layout;
-@@ -1664,6 +1725,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1664,6 +1728,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                      close_note(s);
                      s.edit.mk.picked = None;
                      (s.edit.mk.ink_open, s.edit.mk.fill_open) = (false, false);
@@ -181,7 +184,7 @@ index 0dd521a..6cf8d04 100644
                      s.edit.mk.drawing = Some((page, vec![pt]));
                  }
                  Phase::Move => {
-@@ -1673,6 +1735,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1673,6 +1738,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              Tool::Ink => {
                                  if pts.last().is_none_or(|l| (l[0] - pt[0]).abs() + (l[1] - pt[1]).abs() > 0.5) {
                                      pts.push(pt);
@@ -189,7 +192,7 @@ index 0dd521a..6cf8d04 100644
                                  }
                              }
                              _ => {
-@@ -1697,7 +1760,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1697,7 +1763,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              return true;
                          }
                          let shape = match tool {
@@ -205,7 +208,7 @@ index 0dd521a..6cf8d04 100644
                              Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
                              Tool::Ellipse if size > 2.0 && r[2] > r[0] && r[3] > r[1] => Some(Shape::Circle(r)),
                              Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
-@@ -2561,7 +2631,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2561,7 +2634,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let (mut rows, fonts) = if let Shape::FreeText { size, ref font, .. } = m.shape { text_rows(s, Some(page), size, font, now, Some(m.color)) } else { (Rows::new(), Vec::new()) };
      if words {
          let label = if m.contents.is_some() || matches!(m.shape, Shape::Note(_)) { t::markup_edit_text() } else { t::add_note() };
@@ -217,7 +220,7 @@ index 0dd521a..6cf8d04 100644
      }
      if !matches!(m.shape, Shape::FreeText { .. }) {
          rows = rows.item(colour_item(now, None, light));
-@@ -2583,6 +2656,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2583,6 +2659,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let rows = rows.group().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
      crate::own_menu::open(s, t::colour(), rows, at, move |s, picked, tx| match picked {
          "words" => open_note(s),
@@ -227,10 +230,10 @@ index 0dd521a..6cf8d04 100644
          "fill-none" => pick_fill(s, None),
 diff --git c/apps/desktop/src/embed.rs i/apps/desktop/src/embed.rs
 new file mode 100644
-index 0000000..fe35122
+index 0000000..05f2ea0
 --- /dev/null
 +++ i/apps/desktop/src/embed.rs
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,109 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
 +use rune_kit::Kit;
@@ -310,6 +313,14 @@ index 0000000..fe35122
 +#[cfg(not(target_arch = "wasm32"))]
 +pub fn take_ask() -> Option<reader_mobile_view::host_links::Ask> { None }
 +
++/// `__DL_HOST.buttons`: the touch layout's buttons, by name, parted by commas.
++pub fn buttons() -> Option<Vec<String>> {
++    #[cfg(target_arch = "wasm32")]
++    return Some(js_sys::Reflect::get(&host()?, &"buttons".into()).ok()?.as_string()?.split(',').map(str::to_owned).collect());
++    #[cfg(not(target_arch = "wasm32"))]
++    None
++}
++
 +/// The host's own document, saved.
 +pub fn save(_bytes: &[u8]) {
 +    #[cfg(target_arch = "wasm32")]
@@ -386,14 +397,15 @@ index 6d73ed9..ea94216 100644
  #[cfg(feature = "ocr-native")]
  pub mod ocr;
 diff --git c/apps/desktop/src/mobile_web.rs i/apps/desktop/src/mobile_web.rs
-index 01148de..569b91c 100644
+index 01148de..3eb01be 100644
 --- c/apps/desktop/src/mobile_web.rs
 +++ i/apps/desktop/src/mobile_web.rs
-@@ -257,6 +257,14 @@ fn init() -> Browser {
+@@ -257,6 +257,15 @@ fn init() -> Browser {
      crate::store::start();
      let mut reader = MobileView::new();
      reader.hold_home = true;
 +    reader.single = crate::embed::on();
++    reader.bar = crate::embed::buttons();
 +    if reader.single {
 +        crate::embed::ink_waker(
 +            Closure::<dyn Fn()>::new(|| boot::wake()).into_js_value(),
@@ -404,7 +416,7 @@ index 01148de..569b91c 100644
      reader.set_tablet_hint(tablet());
      let tab_layout = crate::store::state().get("tablet_tabs").unwrap_or(reader.tab_layout);
      reader.tab_layout = tab_layout;
-@@ -427,6 +435,24 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -427,6 +436,24 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
              ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
          }
      }
@@ -429,7 +441,7 @@ index 01148de..569b91c 100644
      while let Some((request, group)) = s.take_group_request() {
          let saving = s.saving_request(&request);
          let sign_image = matches!(&request, Request::SignImage);
-@@ -540,8 +566,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -540,8 +567,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
      }
      // An IndexedDB read can install a document after the last input event.
      // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
@@ -442,6 +454,19 @@ index 01148de..569b91c 100644
      changed | s.poll(now, tx)
  }
  pub fn run() {
+diff --git c/apps/desktop/src/reading/view.rs i/apps/desktop/src/reading/view.rs
+index 7af2040..0ef1a98 100644
+--- c/apps/desktop/src/reading/view.rs
++++ i/apps/desktop/src/reading/view.rs
+@@ -716,7 +716,7 @@ fn flip(s: &mut App, key: &str) {
+ /// Page | Text, the middle of the toolbar.
+ /// Reading mode's icon: a page of text lines (Safari's Reader, SF Symbols' doc.plaintext), in
+ /// the toolbar icons' 16 pt stroke style.
+-pub static READER: rune::Icon = rune::Icon { name: "reader", view: 16.0, body: r#"<path d="M3.5 2.5H12.5V13.5H3.5V2.5ZM5.5 5.5H10.5M5.5 8H10.5M5.5 10.5H8.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
++pub use reader_view_core::icons::BOOK as READER;
+ 
+ /// Reading mode's toolbar button, built as a tool's is (its size, padding, radius, words when
+ /// the tools have theirs): on while reading, in an active tool's pressed fill.
 diff --git c/crates/mobile-view/src/editing.rs i/crates/mobile-view/src/editing.rs
 index a1e787a..a51f278 100644
 --- c/crates/mobile-view/src/editing.rs
@@ -731,10 +756,10 @@ index 0000000..b434a89
 +}
 diff --git c/crates/mobile-view/src/host_links.rs i/crates/mobile-view/src/host_links.rs
 new file mode 100644
-index 0000000..5355122
+index 0000000..79a1ab7
 --- /dev/null
 +++ i/crates/mobile-view/src/host_links.rs
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,266 @@
 +//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
 +//! back from a link to the highlight. Used by this layout and the desktop's.
 +use super::*;
@@ -911,6 +936,10 @@ index 0000000..5355122
 +
 +    /// What the host asks of a highlight: shown, or deleted.
 +    pub fn host_ask(&mut self, ask: &Ask) {
++        if ask.verb == "bar" {
++            self.bar = Some(ask.id.split(',').map(str::to_owned).collect());
++            return;
++        }
 +        let found = self.editor().ok().and_then(|ed| ask.find(ed));
 +        if ask.verb == "delete" {
 +            if let Some((page, a)) = found
@@ -939,6 +968,22 @@ index 0000000..5355122
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn a_host_chooses_the_buttons() {
++        let mut s = view();
++        s.viewport = [900., 800.];
++        assert_eq!(crate::ui::placed(&s), (vec!["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"], vec![]));
++        s.host_ask(&Ask::parse("bar\t0\tfind,nonsense,draw\t").unwrap());
++        assert_eq!(crate::ui::placed(&s), (vec!["find", "draw"], vec![]));
++        s.viewport = [390., 800.];
++        assert_eq!(crate::ui::placed(&s), (vec!["find"], vec!["draw"]));
++        s.host_ask(&Ask::parse("bar\t0\t\t").unwrap());
++        assert_eq!(crate::ui::placed(&s), (vec![], vec![]));
++        let all = "pages,highlight,underline,strikeout,draw,note,text,edit-text,stamp,sign,add,read,undo,find";
++        s.host_ask(&Ask::parse(&format!("bar\t0\t{all}\t")).unwrap());
++        assert_eq!(crate::ui::placed(&s).1.len(), 7, "as many as fit");
++    }
 +
 +    fn view() -> MobileView {
 +        let mut s = MobileView::new();
@@ -982,7 +1027,7 @@ index 0000000..5355122
 +    }
 +}
 diff --git c/crates/mobile-view/src/lib.rs i/crates/mobile-view/src/lib.rs
-index 2ada37e..ac96a49 100644
+index 2ada37e..9f841f8 100644
 --- c/crates/mobile-view/src/lib.rs
 +++ i/crates/mobile-view/src/lib.rs
 @@ -4,6 +4,8 @@ mod editing;
@@ -994,12 +1039,14 @@ index 2ada37e..ac96a49 100644
  mod markup;
  mod navigation;
  mod ocr;
-@@ -282,6 +284,12 @@ pub struct MobileView {
+@@ -282,6 +284,14 @@ pub struct MobileView {
      paint: render::Paint,
      /// A host rendering between frames can keep Home visible until the first previews land.
      pub hold_home: bool,
 +    /// One document in a host view: no tabs, saved back on its own.
 +    pub single: bool,
++    /// The bars' buttons, by name, where a host lets them be chosen (`ui::bars`).
++    pub bar: Option<Vec<String>>,
 +    /// The stylus: whether it is down, and the pressure behind each point of `stroke`.
 +    pen: gesture::Pen,
 +    /// The revision last seen, since when, and the one last sent to the host.
@@ -1007,17 +1054,18 @@ index 2ada37e..ac96a49 100644
      /// While held, the Home recents as they were when the open began. Opening reorders or
      /// adds a row; shown at once, it pushes Home's buttons down for the frames before the reveal.
      opening: Option<Vec<recents::RecentFile>>,
-@@ -373,6 +381,9 @@ impl MobileView {
+@@ -373,6 +383,10 @@ impl MobileView {
              gesture: Default::default(),
              paint: Default::default(),
              hold_home: false,
 +            single: false,
++            bar: None,
 +            pen: Default::default(),
 +            autosave: (0, 0.0, 0),
              opening: None,
              requests: Default::default(),
              recents: Default::default(),
-@@ -526,10 +537,10 @@ impl MobileView {
+@@ -526,10 +540,10 @@ impl MobileView {
          reader_i18n::Language::current().rtl()
      }
      pub fn rail_active(&self) -> bool {
@@ -1030,7 +1078,7 @@ index 2ada37e..ac96a49 100644
              && !self.rail_active()
              && (Self::tablet_landscape(self.window) || self.pages.len() > 1)
      }
-@@ -1418,6 +1429,9 @@ impl MobileView {
+@@ -1418,6 +1432,9 @@ impl MobileView {
          if offset != self.offset.get() {
              self.offset.snap(offset);
          }
@@ -1040,7 +1088,7 @@ index 2ada37e..ac96a49 100644
      }
  
      pub fn pan(&mut self, dx: f32, dy: f32) {
-@@ -1436,7 +1450,9 @@ impl MobileView {
+@@ -1436,7 +1453,9 @@ impl MobileView {
          let widest = self.layout.sizes.iter().map(|s| s.w).fold(1., f32::max);
          let [top, right, bottom, left] = self.view_insets();
          self.fit = ((self.viewport[0] - 16. - right - left).max(1.) / widest).clamp(0.01, 8.);
@@ -1051,7 +1099,7 @@ index 2ada37e..ac96a49 100644
          self.layout = Layout::new(self.layout.sizes.clone(), z, self.viewport, self.scale);
          // Reserve just the leading and trailing gutters. Pages scroll under the bars;
          // hiding the chrome never shifts text out from under a finger.
-@@ -1641,7 +1657,7 @@ impl MobileView {
+@@ -1641,7 +1660,7 @@ impl MobileView {
                      self.show(Some(Sheet::Note));
                      return;
                  }
@@ -1111,10 +1159,28 @@ index 82929a1..96452c6 100644
          self.stroke.clear();
          Ok(())
 diff --git c/crates/mobile-view/src/ui.rs i/crates/mobile-view/src/ui.rs
-index b5154f7..3bd2076 100644
+index b5154f7..824dacf 100644
 --- c/crates/mobile-view/src/ui.rs
 +++ i/crates/mobile-view/src/ui.rs
-@@ -346,6 +346,9 @@ impl<H: Host> Ui<'_, H> {
+@@ -5,6 +5,8 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
+ use std::marker::PhantomData;
+ 
+ mod bars;
++#[cfg(test)]
++pub(crate) use bars::placed;
+ mod forms;
+ mod loupe;
+ mod ocr;
+@@ -76,7 +78,7 @@ impl<H: Host> Ui<'_, H> {
+                 root = match s.sheet {
+                     // A compact IME editor owns the top row, including its own Close action.
+                     Some(Sheet::Find | Sheet::Input | Sheet::Sign) if compact => root,
+-                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false, false)),
++                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false)),
+                     _ => self.bars(root, doc.page_count()),
+                 };
+                 if s.shows_readonly_notice() && !top_sheet {
+@@ -346,6 +348,9 @@ impl<H: Host> Ui<'_, H> {
                      TouchPhase::Cancelled => Phase::Cancel,
                  };
                  let s = host.mobile();
@@ -1124,7 +1190,7 @@ index b5154f7..3bd2076 100644
                  let before = (s.visible(), s.page());
                  s.touch(phase, e.id, Point::new(e.x, e.y), e.time);
                  if phase == Phase::Move && s.gesture.panning() && s.live_pan(before.0, before.1) {
-@@ -364,7 +367,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -364,7 +369,11 @@ impl<H: Host> Ui<'_, H> {
                      rune::Phase::Up if d.cancelled => Phase::Cancel,
                      rune::Phase::Up => Phase::End,
                  };
@@ -1137,7 +1203,7 @@ index b5154f7..3bd2076 100644
                  tx.wake_after(std::time::Duration::ZERO);
              });
          let z = s.zoom();
-@@ -389,9 +396,17 @@ impl<H: Host> Ui<'_, H> {
+@@ -389,9 +398,17 @@ impl<H: Host> Ui<'_, H> {
                  };
                  page = page.child(hit);
              }
@@ -1157,7 +1223,7 @@ index b5154f7..3bd2076 100644
                  rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height())
              };
              let mark = |t: Tool, r: Rect, ink: Color| match t {
-@@ -410,7 +425,8 @@ impl<H: Host> Ui<'_, H> {
+@@ -410,7 +427,8 @@ impl<H: Host> Ui<'_, H> {
                              page = page.child(mark(*tool, *r, *ink));
                          }
                      }
@@ -1167,7 +1233,7 @@ index b5154f7..3bd2076 100644
                  }
              }
              for r in s.selected_rects_on_page(i) {
-@@ -437,7 +453,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -437,7 +455,7 @@ impl<H: Host> Ui<'_, H> {
              }
              if i == s.target.0 && s.stroke.len() > 1 {
                  let ink = if s.tool == Some(Tool::Signature) { rune_theme_opencode::scale("blue", night, 11) } else { s.swatch(Tool::Ink).paint() };
@@ -1177,10 +1243,117 @@ index b5154f7..3bd2076 100644
              canvas = canvas.child(self.committed(page, i, z));
          }
 diff --git c/crates/mobile-view/src/ui/bars.rs i/crates/mobile-view/src/ui/bars.rs
-index bb3f897..02ec674 100644
+index bb3f897..9e135d1 100644
 --- c/crates/mobile-view/src/ui/bars.rs
 +++ i/crates/mobile-view/src/ui/bars.rs
-@@ -131,8 +131,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -8,19 +8,53 @@ pub(super) static PAGES: Icon = Icon {
+ 
+ type DockAction = (&'static str, &'static Icon, fn(&mut MobileView));
+ 
+-fn tools(editable: bool) -> Vec<DockAction> {
+-    let mut actions: Vec<DockAction> = vec![(t::pages(), &PAGES, |s| s.show(Some(Sheet::Pages)))];
+-    if editable {
+-        actions.push((t::mobile_highlight(), &icons::HIGHLIGHT, |s| s.select_tool(Tool::Highlight)));
+-        actions.push((t::mobile_draw(), &icons::INK, |s| s.select_tool(Tool::Ink)));
+-        actions.push((t::mobile_sign(), &icons::SIGN, MobileView::sign));
+-        actions.push((t::mobile_add(), &ic::PLUS, |s| s.show(Some(Sheet::Tools))));
+-    }
+-    actions
++/// What the bars hold, in order, unless a host says otherwise (`MobileView::bar`).
++const BAR: [&str; 8] = ["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"];
++/// Those that stay in the top bar where the rest have a dock of their own, and while a tool is out.
++const ENDS: [&str; 3] = ["read", "undo", "find"];
++
++/// The button called `id`; `None` for one that isn't known or has nothing to do now.
++fn action(s: &MobileView, id: &str) -> Option<DockAction> {
++    let edit = s.edit.as_ref().filter(|_| s.is_editable());
++    Some(match id {
++        "pages" => (t::pages(), &PAGES, |s| s.show(Some(Sheet::Pages))),
++        "read" => (t::reading_mode(), &icons::BOOK, |s| s.show(Some(Sheet::Read))),
++        "find" => (t::find(), &ic::MAGNIFYING_GLASS, |s| s.show(Some(Sheet::Find))),
++        _ if !s.is_editable() => return None,
++        "undo" if edit.is_some_and(EditDoc::can_undo) => (t::undo(), &icons::UNDO, MobileView::undo),
++        "undo" if edit.is_some_and(EditDoc::can_redo) => (t::redo(), &icons::REDO, MobileView::redo),
++        "highlight" => (t::mobile_highlight(), &icons::HIGHLIGHT, |s| s.select_tool(Tool::Highlight)),
++        "underline" => (t::mobile_underline(), &icons::UNDERLINE, |s| s.select_tool(Tool::Underline)),
++        "strikeout" => (t::mobile_strike_through(), &icons::STRIKE, |s| s.select_tool(Tool::Strikeout)),
++        "draw" => (t::mobile_draw(), &icons::INK, |s| s.select_tool(Tool::Ink)),
++        "note" => (t::markup_note(), &ic::COMMENT, |s| s.select_tool(Tool::Note)),
++        "text" => (t::text_box(), &ic::OUTLINE_TEXT, |s| s.select_tool(Tool::AddText)),
++        "edit-text" => (t::mobile_edit_text(), &ic::PENCIL_LINE, |s| s.select_tool(Tool::EditText)),
++        "stamp" => (t::mobile_add_stamp(), &sheets::STAMP, |s| s.select_tool(Tool::Stamp)),
++        "sign" => (t::mobile_sign(), &icons::SIGN, MobileView::sign),
++        "add" => (t::mobile_add(), &ic::PLUS, |s| s.show(Some(Sheet::Tools))),
++        _ => return None,
++    })
++}
++
++/// The bars' buttons: in the top bar, and in the dock at the foot where the view is too narrow for
++/// one bar (`wide`). Those there is no room for are left to ⋯.
++pub(crate) fn placed(s: &MobileView) -> (Vec<&str>, Vec<&str>) {
++    let [_, right, _, left] = s.view_insets();
++    let width = s.viewport[0] - left - right;
++    let wide = width >= 680.;
++    let own: Vec<&str> = s.bar.as_ref().map_or_else(|| BAR.to_vec(), |b| b.iter().map(String::as_str).collect());
++    let known = own.into_iter().filter(|id| *id == "undo" || action(s, id).is_some());
++    let (mut top, mut dock): (Vec<&str>, Vec<&str>) = known.partition(|id| wide || ENDS.contains(id));
++    // Back, ⋯ and some of the name keep their room, and the scrubber where it shares the bar.
++    let scrubber = if width >= 720. && s.viewport[1] < 440. { 226. } else { 0. };
++    top.truncate((((width - 96. - 120. - scrubber) / 48.).floor() as usize).max(3));
++    dock.truncate((((width - 32.).min(528.) - 8.) / 48.).floor() as usize);
++    (top, dock)
+ }
+ 
+ impl<H: Host> Ui<'_, H> {
+-    pub(super) fn top_bar(&self, wide: bool, inline_pages: bool) -> El {
++    pub(super) fn top_bar(&self, inline_pages: bool) -> El {
+         let s = self.s;
+         let k = self.k;
+         let [w, h] = s.viewport;
+@@ -48,23 +82,20 @@ impl<H: Host> Ui<'_, H> {
+         if inline_pages {
+             bar = bar.child(self.scrubber(s.layout.len(), (w - left - right - 560.).clamp(136., 210.)).0);
+         }
+-        if wide && !s.reading && s.selection.is_none() && s.tool.is_none() {
+-            for (name, glyph, action) in tools(s.is_editable()) {
+-                bar = bar.child(self.glyph(name, glyph, action));
+-            }
+-        }
++        let resting = !s.reading && s.selection.is_none() && s.tool.is_none();
+         if s.reading {
+             bar = bar.child(self.word("Aa", |s| s.show(Some(Sheet::Read))));
+-        } else {
+-            bar = bar.child(self.glyph(t::reading_mode(), &ic::OUTLINE_TEXT, |s| s.show(Some(Sheet::Read))));
+         }
+-        if s.is_editable() && s.edit.as_ref().is_some_and(EditDoc::can_undo) {
+-            bar = bar.child(self.glyph(t::undo(), &icons::UNDO, MobileView::undo));
+-        } else if s.is_editable() && s.edit.as_ref().is_some_and(EditDoc::can_redo) {
+-            bar = bar.child(self.glyph(t::redo(), &icons::REDO, MobileView::redo));
++        for id in placed(s).0 {
++            if (s.reading && id == "read") || !(resting || ENDS.contains(&id)) {
++                continue;
++            }
++            if let Some((name, glyph, act)) = action(s, id) {
++                let button = self.glyph(name, glyph, act);
++                bar = bar.child(if id == "find" { button.key("mobile-find") } else { button });
++            }
+         }
+-        bar.child(self.glyph(t::find(), &ic::MAGNIFYING_GLASS, |s| s.show(Some(Sheet::Find))).key("mobile-find"))
+-            .child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
++        bar.child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
+     }
+ 
+     fn scrubber(&self, n: usize, width: f32) -> (El, f32) {
+@@ -112,7 +143,7 @@ impl<H: Host> Ui<'_, H> {
+         let width = w - left - right;
+         let wide = width >= 680.;
+         let inline_pages = width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
+-        root = root.child(self.top_bar(wide, inline_pages));
++        root = root.child(self.top_bar(inline_pages));
+         let pill = |y: f32, width: f32| {
+             row()
+                 .absolute(left + (w - left - right - width) / 2., y)
+@@ -131,8 +162,11 @@ impl<H: Host> Ui<'_, H> {
              && let Some([a, b]) = s.handle_points()
          {
              let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
@@ -1193,7 +1366,7 @@ index bb3f897..02ec674 100644
              if editable {
                  for (name, glyph, tool) in [
                      (t::mobile_highlight(), &icons::HIGHLIGHT, Tool::Highlight),
-@@ -145,7 +148,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -145,7 +179,7 @@ impl<H: Host> Ui<'_, H> {
                  }
              }
              actions = actions.child(self.glyph(t::copy(), &ic::COPY, MobileView::copy).grow(1.));
@@ -1202,7 +1375,7 @@ index bb3f897..02ec674 100644
                  actions = actions.child(
                      self.button(t::mobile_colour(), |s| s.show(Some(Sheet::Colour)))
                          .w(48.)
-@@ -169,7 +172,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -169,7 +203,7 @@ impl<H: Host> Ui<'_, H> {
                      .child(self.primary(t::done(), MobileView::back)),
              );
          }
@@ -1211,6 +1384,59 @@ index bb3f897..02ec674 100644
              let mut controls = pill(y, (width - 32.).min(400.)).key("active-tool");
              if matches!(t, Tool::Highlight | Tool::Underline | Tool::Strikeout) {
                  for (mark, glyph) in [(Tool::Highlight, &icons::HIGHLIGHT), (Tool::Underline, &icons::UNDERLINE), (Tool::Strikeout, &icons::STRIKE)] {
+@@ -199,7 +233,10 @@ impl<H: Host> Ui<'_, H> {
+         }
+         let dock_width = (width - 32.).min(528.);
+         let mut dock = pill(y - 4., dock_width).h(60.).radius(30.).key("mobile-dock");
+-        let actions = tools(s.is_editable());
++        let actions: Vec<DockAction> = placed(s).1.into_iter().filter_map(|id| action(s, id)).collect();
++        if actions.is_empty() {
++            return root;
++        }
+         let labels = actions.iter().all(|(name, _, _)| {
+             rune::text::measure(name, &[], k.ty.small, None).0.ceil() + 4. <= (dock_width - 8.) / actions.len() as f32
+         });
+diff --git c/crates/mobile-view/src/ui/sheets.rs i/crates/mobile-view/src/ui/sheets.rs
+index 57d6d5a..d51bd64 100644
+--- c/crates/mobile-view/src/ui/sheets.rs
++++ i/crates/mobile-view/src/ui/sheets.rs
+@@ -15,7 +15,7 @@ static BOOKMARK: Icon = Icon {
+     view: 16.,
+     body: r#"<path d="M4 2h8v12L8 11l-4 3V2Z" stroke="currentColor" stroke-linejoin="round" fill="none"/>"#,
+ };
+-static STAMP: Icon = Icon {
++pub(super) static STAMP: Icon = Icon {
+     name: "stamp",
+     view: 16.0,
+     body: r#"<path d="M6.5 8.5V6.8C6.5 6 5.5 5.5 5.5 4C5.5 2.9 6.6 2 8 2C9.4 2 10.5 2.9 10.5 4C10.5 5.5 9.5 6 9.5 6.8V8.5M2.5 11.5V10C2.5 9.2 3.2 8.5 4 8.5H12C12.8 8.5 13.5 9.2 13.5 10V11.5H2.5ZM3.5 13.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"#,
+@@ -807,6 +807,18 @@ impl<H: Host> Ui<'_, H> {
+                 }
+             }
+             More => {
++                // What the bars don't show is found here.
++                let (top, dock) = bars::placed(s);
++                let hidden = |id| !top.contains(&id) && !dock.contains(&id);
++                if hidden("find") {
++                    items.push(self.menu_row(t::find(), &ic::MAGNIFYING_GLASS, |s| s.show(Some(Find))));
++                }
++                if hidden("undo") && s.is_editable() && s.edit.as_ref().is_some_and(EditDoc::can_undo) {
++                    items.push(self.menu_row(t::undo(), &icons::UNDO, |s| {
++                        s.undo();
++                        s.show(None);
++                    }));
++                }
+                 if s.is_editable() && s.edit.as_ref().is_some_and(EditDoc::can_redo) {
+                     items.push(self.menu_row(t::redo(), &icons::REDO, |s| {
+                         s.redo();
+@@ -816,7 +828,7 @@ impl<H: Host> Ui<'_, H> {
+                 if s.is_editable() {
+                     items.push(self.menu_row(t::save(), &ic::DOWNLOAD, |s| s.show(Some(Save))));
+                 }
+-                items.push(self.menu_row(t::reading_mode(), &ic::OUTLINE_TEXT, |s| s.show(Some(Read))));
++                items.push(self.menu_row(t::reading_mode(), &icons::BOOK, |s| s.show(Some(Read))));
+                 if !s.reading {
+                     let current = match s.page_theme_override() {
+                         None => t::page_appearance_use_default(),
 diff --git c/crates/ops/src/edit/annots.rs i/crates/ops/src/edit/annots.rs
 index b713e1d..396e389 100644
 --- c/crates/ops/src/edit/annots.rs
@@ -1230,3 +1456,16 @@ index b713e1d..396e389 100644
  /// Whether `list` gives annotation `r`.
  pub fn listed(d: &EditDoc, r: Ref) -> bool {
      d.get_dict(r).is_some_and(|a| shown(d, &a).is_some())
+diff --git c/crates/view-core/src/icons.rs i/crates/view-core/src/icons.rs
+index f2c78f9..9fe2d00 100644
+--- c/crates/view-core/src/icons.rs
++++ i/crates/view-core/src/icons.rs
+@@ -3,6 +3,8 @@ use rune::Icon;
+ pub static HIGHLIGHT: Icon = Icon { name: "markup-highlight", view: 16.0, body: r#"<path d="M9.5 2.5L13.5 6.5L8 12H4V8L9.5 2.5Z" stroke="currentColor" stroke-linejoin="round"/><path d="M2.5 14H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
+ pub static UNDERLINE: Icon = Icon { name: "markup-underline", view: 16.0, body: r#"<path d="M4.5 2.5V7.5C4.5 9.43 6.07 11 8 11C9.93 11 11.5 9.43 11.5 7.5V2.5M3 13.5H13" stroke="currentColor" stroke-linecap="round"/>"# };
+ pub static STRIKE: Icon = Icon { name: "markup-strike", view: 16.0, body: r#"<path d="M11 4.5C10.5 3.3 9.4 2.5 8 2.5C6.3 2.5 5 3.6 5 5C5 6.4 6.2 7.2 8 7.6M5 11.5C5.5 12.7 6.6 13.5 8 13.5C9.7 13.5 11 12.4 11 11C11 10.2 10.6 9.6 10 9.2M2.5 8.5H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
++/// An open book: reading mode.
++pub static BOOK: Icon = Icon { name: "book-open", view: 16.0, body: r#"<path d="M8 4.7V13.6M8 4.7C8 3.5 7.1 2.6 5.9 2.6H1.8V11.4H6C7.1 11.4 8 12.4 8 13.6C8 12.4 8.9 11.4 10 11.4H14.2V2.6H10.1C8.9 2.6 8 3.5 8 4.7Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
+ pub static INK: Icon = Icon { name: "markup-ink", view: 16.0, body: r#"<path d="M2.5 11.5C4 8 5.5 6 7 8C8.5 10 9.5 11 11 8C12 6 13 4.5 13.5 4.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
+ pub static REDACT: Icon = Icon { name: "markup-redact", view: 16.0, body: r#"<rect x="2.5" y="4.5" width="11" height="7" rx="0.5" fill="currentColor"/><path d="M2.5 2.5H13.5M2.5 13.5H9.5" stroke="currentColor" stroke-linecap="round"/>"# };
+ pub static UNDO: Icon = Icon { name: "markup-undo", view: 16.0, body: r#"<path d="M5.5 3.5L2.5 6.5L5.5 9.5M2.5 6.5H10C11.93 6.5 13.5 8.07 13.5 10C13.5 11.93 11.93 13.5 10 13.5H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };

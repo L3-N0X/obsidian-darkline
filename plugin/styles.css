@@ -37,8 +37,8 @@
 .dl-panel .dl-hex { flex: 1; width: 0; }
 .dl-panel .dl-hex.is-wrong { border-color: var(--text-error); color: var(--text-error); }
 .dl-seg { flex: none; display: flex; padding: 2px; border-radius: 10px; background: var(--background-modifier-border); }
-.dl-seg button { all: unset; box-sizing: border-box; height: 30px; padding: 0 9px; border-radius: 8px; font-size: 12px; line-height: 30px; color: var(--text-muted); cursor: var(--cursor); }
-.dl-seg button.is-active { background: var(--background-primary); color: var(--text-normal); }
+.dl-panel .dl-seg button[data-space] { all: unset; box-sizing: border-box; height: 30px; padding: 0 9px; border-radius: 8px; display: flex; align-items: center; font-size: 12px; line-height: 1; color: var(--text-muted); cursor: var(--cursor); }
+.dl-panel .dl-seg button[data-space].is-active { background: var(--background-primary); color: var(--text-normal); }
 .dl-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dl-nums label { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; }
 .dl-nums input[type="text"] { flex: 1; width: 100%; }
@@ -59,3 +59,9 @@
 .dl-panel [style*="display: none"] { display: none !important; }
 /* Little room above a keyboard: what is typed in stays, the rest waits. */
 .dl-short .dl-panel:has(input[type="text"]:focus) :is(.dl-area, .dl-hue, .dl-pins, .dl-stroke, .dl-foot, .dl-press) { display: none; }
+
+.dl-button-row.setting-item { padding-block: 6px; align-items: center; }
+.dl-button-row .setting-item-info { align-self: center; }
+.dl-button-row .setting-item-description:empty { display: none; }
+.dl-button-row .setting-item-name { display: flex; align-items: center; gap: 10px; }
+.dl-button-icon { display: flex; color: var(--icon-color); }

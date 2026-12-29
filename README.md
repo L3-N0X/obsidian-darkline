@@ -15,6 +15,8 @@ links between highlights and notes.
 - **Highlights and notes**: select text and choose *Link to note* to highlight it and add the quote with a
   link to a note. The link leads back to that highlight, and tapping the highlight lists the notes that
   link to it. What is added to the note can be changed in the settings.
+- **Toolbar**: on phones and tablets the plugin's settings choose which buttons are shown and in what order; the
+  rest stays under ⋯ and *Add*. On the desktop, right-click the toolbar and choose *Customize toolbar*.
 - **Page quality**: a setting between fast scrolling and full screen resolution.
 - Changes are saved to the PDF itself, a second after you stop. Exports and copies become new files beside it. If the file was changed elsewhere meanwhile (sync), yours go to
   a copy, "… (my changes).pdf".
@@ -49,13 +51,13 @@ node scripts/pack.mjs tiny  # everything into dist/
 ```
 
 - `plugin/`: the plugin. `src/main.js` is the view and the settings, `src/pen-bar.js` and `src/color.js` the
-  pen menu, `src/links.js` highlights and notes. `src/frame/` runs inside the PDF's frame: `host.js` stands
+  pen menu, `src/links.js` highlights and notes, `src/buttons.js` the toolbar settings. `src/frame/` runs inside the PDF's frame: `host.js` stands
   in for the network and the file system, `pen.js` draws ink as it is written.
 - `web-static/`: the files of Darkline's web release that need no build.
 - `patches/`: our changes to Darkline v1.9.3 and to its UI framework Rune, made on the `obsidian` branches of
   the clones in `darkline/` and `rune/` (not in this repository). `scripts/patches.sh` writes them.
-- `tests/`: checks against a running Obsidian: `offset.mjs`, `undo.mjs` and `menu.mjs` with real stylus and
-  finger events on an Android device over adb (`DEV` is its serial), `ui.mjs`, `links.mjs` and `save.mjs` in a desktop test vault. `scripts/check.sh` runs the engine's own.
+- `tests/`: checks against a running Obsidian: `offset.mjs`, `undo.mjs`, `menu.mjs` and `away.mjs` with real stylus and
+  finger events on an Android device over adb (`DEV` is its serial), `ui.mjs`, `bar.mjs`, `links.mjs` and `save.mjs` in a desktop test vault. `scripts/check.sh` runs the engine's own.
 
 ## Licences
 

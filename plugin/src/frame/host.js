@@ -1,6 +1,11 @@
 (() => {
   const H = globalThis.__DL_HOST, BASE = globalThis.__DL_BASE = H.base; let consumer;
-  addEventListener("pointerdown", () => H.press?.(), { capture: true, passive: true }); // first, before the pen keeps it
+  // First, before the pen keeps it. A tap that closes one of Obsidian's menus does nothing else; the pen writes on.
+  const spent = new Set();
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(type, (e) => {
+    if (type === "pointerdown" && H.press?.() && e.pointerType !== "pen") spent.add(e.pointerId);
+    if (!spent.has(e.pointerId)) return; e.stopImmediatePropagation(); if (type === "pointerup" || type === "pointercancel") spent.delete(e.pointerId);
+  }, { capture: true, passive: true });
   // A frame at a large tablet's full density is 4.6 million pixels, too many to scroll smoothly: the
   // quality setting says how many to draw.
   const full = devicePixelRatio, budget = H.pixels ? Math.sqrt(H.pixels / (innerWidth * innerHeight)) : full;
