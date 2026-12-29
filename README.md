@@ -1,45 +1,234 @@
-# Darkline for Obsidian
+<img src=".github/assets/banner.png" alt="Darkline for Obsidian: the full PDF editor inside your vault" width="100%">
 
-An Obsidian plugin that opens PDFs in [Darkline](https://github.com/anomalyco/darkline), compiled to
-WebAssembly, on desktop and mobile: reading, annotating, writing with a pen, text recognition, and
-links between highlights and notes.
+<p align="center">
+  <a href="https://github.com/L3-N0X/obsidian-darkline/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/download-latest%20release-a27ded?style=for-the-badge&labelColor=16121f&logo=github&logoColor=white"></a>
+  <img alt="Obsidian 1.8 or newer" src="https://img.shields.io/badge/obsidian-1.8%2B-a27ded?style=for-the-badge&labelColor=16121f&logo=obsidian&logoColor=white">
+  <img alt="Desktop and mobile" src="https://img.shields.io/badge/runs%20on-desktop%20%C2%B7%20mobile-a27ded?style=for-the-badge&labelColor=16121f">
+  <a href="https://github.com/anomalyco/darkline"><img alt="Powered by Darkline, written in Rust" src="https://img.shields.io/badge/engine-darkline%20%C2%B7%20rust-a27ded?style=for-the-badge&labelColor=16121f&logo=rust&logoColor=white"></a>
+</p>
 
-> Early version, for testing. Keep a copy of PDFs that matter.
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#what-it-does"><b>Features</b></a> ·
+  <a href="#good-to-know"><b>Good to know</b></a> ·
+  <a href="#development"><b>Development</b></a> ·
+  <a href="https://github.com/L3-N0X/obsidian-darkline/releases"><b>Releases</b></a>
+</p>
+
+---
+
+**Open a PDF in Obsidian and edit it right there.** Write on it with a pen, highlight it, change its text, recognise a scan, sort its pages or fill in a form. Everything is saved into the PDF itself, so any other PDF app shows it too, and every highlight can link to your notes.
+
+It works on desktop and mobile, without an account and without uploading your files. The engine is [Darkline](https://github.com/anomalyco/darkline), an open source PDF editor written in Rust, which runs inside Obsidian as WebAssembly.
+
+<img src=".github/assets/pen.webp" alt="Solving an exercise by hand in a PDF on a tablet: blue handwriting, a sketch, then a red circle around the result" width="100%">
+
+<p align="center"><sub>In real time on an Android tablet. The strokes are played back, the speed is the plugin's.</sub></p>
+
+> [!IMPORTANT]
+> This is an early version. Keep a copy of PDFs that matter, and please [report](https://github.com/L3-N0X/obsidian-darkline/issues) what goes wrong.
+
+## Why this plugin?
+
+Obsidian shows PDFs, but it can't change them. There are good plugins for single jobs: one links quotes, one draws, one merges files. Some keep your drawings in a file of their own, where no other app finds them. And for the rest you still leave Obsidian and open a real PDF editor.
+
+This plugin brings that editor into your vault, as one tool:
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>✍️ A pen that keeps up</h3>
+      <p>Ink appears as the pen moves and follows its pressure. The palm is ignored, fingers scroll.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>💾 Saved by itself</h3>
+      <p>A second after you stop, your changes are in the PDF, as normal annotations. No export, no extra files.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🔗 Part of your notes</h3>
+      <p>Send a highlight to a note as a quote with a link. The link leads back to the exact spot.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>📝 Real editing</h3>
+      <p>Change the text that is already on the page, redact for good, sign, stamp and fill in forms.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🧰 A full toolbox</h3>
+      <p>Merge, split, crop, compress, encrypt, and export to Markdown, Word or Excel.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🔒 On your device</h3>
+      <p>Reading, editing and text recognition all happen locally. Your PDFs are never uploaded.</p>
+    </td>
+  </tr>
+</table>
 
 ## What it does
 
-- **Pen**: ink is drawn the moment the pen moves, follows its pressure, and ignores the palm. Fingers scroll.
-- **Pen menu**: a colour and thickness for each tool. Colours and thicknesses can be pinned, changed and
-  removed: open the panel, or press long on one in the menu. The colour picker takes pasted colours
-  (`#e03131`, `rgb(…)`, `oklch(…)`, names) and mixes in HSV or OKLCH.
-- **Highlights and notes**: select text and choose _Link to note_ to highlight it and add the quote with a
-  link to a note. The link leads back to that highlight, and tapping the highlight lists the notes that
-  link to it. What is added to the note can be changed in the settings.
-- **Toolbar**: on phones and tablets the plugin's settings choose which buttons are shown and in what order; the
-  rest stays under ⋯ and _Add_. On the desktop, right-click the toolbar and choose _Customize toolbar_.
-- **Page quality**: a setting between fast scrolling and full screen resolution.
-- Changes are saved to the PDF itself, a second after you stop. Exports and copies become new files beside it. If the file was changed elsewhere meanwhile (sync), yours go to
-  a copy, "… (my changes).pdf".
-  In the desktop layout, signed PDFs and ones with redactions are not saved by themselves: use Ctrl+S.
+### Link highlights to your notes
 
-## Good to know
+Select text, choose **Link to note**, and the quote is in your note. Click its link to jump back to the highlight.
 
-- **Size**: everything is inside `main.js`, about 15.5 MB, because Obsidian plugins may not download
-  their parts. The first PDF after starting Obsidian takes a moment longer to open: the engine is unpacked.
-- **Obsidian Sync**: the Standard plan syncs files up to 5 MB, so the plugin has to be installed on each
-  device. Plus syncs up to 200 MB a file.
-- **Network use**: none to open, read or edit PDFs. Text recognition downloads its models from
-  Darkline's release server (`anoma.ly`) the first time it is used; recognition itself runs on the device.
-  Some of Darkline's own functions go online when you use them, such as checking a digital signature.
-- **Other PDF plugins**: this one takes over opening `.pdf` files, so plugins that extend Obsidian's own
-  PDF view (such as PDF++) have no effect on them while it is on.
+<img src=".github/assets/link.webp" alt="Selecting a sentence in a PDF, adding it to the note beside it as a quote, scrolling on and jumping back with the link" width="100%">
+
+<details>
+<summary><b>More about notes and links</b></summary>
+
+<br>
+
+- Add a quote to the note you have open, to another one, or copy only the link.
+- On phones and tablets, tap a highlight to see the notes that link to it.
+- Choose what is added in _Settings → Quotes in notes_, with `{{text}}`, `{{link}}`, `{{page}}`, `{{file}}` and `{{color}}`.
+- With the PDF beside your note, pin the note's tab. Its links then open in the PDF next to it instead of replacing the note.
+
+</details>
+
+### Edit the text that is already there
+
+Double-click a paragraph and type. The lines wrap again as you go.
+
+<img src=".github/assets/edit.webp" alt="Changing the end of a sentence in a PDF by typing into it" width="100%">
+
+<details>
+<summary><b>Everything you can put on a page</b></summary>
+
+<br>
+
+|                              |                                                          |
+| ---------------------------- | -------------------------------------------------------- |
+| **Pen, highlighter, eraser** | Pressure, and a colour and thickness for each tool.      |
+| **Text markup**              | Highlight, underline and strike through.                 |
+| **Notes and text boxes**     | Comments, and text anywhere on the page.                 |
+| **Text and images**          | Change, move or delete what the PDF came with.           |
+| **Forms**                    | Fill in fields and tick boxes.                           |
+| **Signatures and stamps**    | Draw or type your signature, or use a picture of it.     |
+| **Redaction**                | Removes the text underneath instead of only covering it. |
+
+A PDF often contains only the letters it uses. If you type one that is missing, the editor tells you and leaves the text as it was.
+
+</details>
+
+<details>
+<summary><b>The pen menu</b></summary>
+
+<br>
+
+- Pin the colours and thicknesses you use. To change or remove one, press long on it.
+- The colour picker mixes in HSV or OKLCH and takes pasted colours: `#e03131`, `rgb(…)`, `oklch(…)` or names.
+- Undo and redo are right beside the colours.
+
+</details>
+
+### Use a full PDF toolbox
+
+On the desktop, **⋯ → All tools** has more than 40 of them.
+
+<img src=".github/assets/tools.png" alt="The list of all tools, in four groups: organize, optimize and protect, convert and export, inspect" width="100%">
+
+<details>
+<summary><b>What is in the toolbox</b></summary>
+
+<br>
+
+|               |                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Organise**  | Merge, split, extract, insert, replace, reverse and crop pages. Page numbers, headers and footers, booklets. |
+| **Protect**   | Encrypt with a password, restrict permissions, redact, remove metadata, add a watermark.                     |
+| **Shrink**    | Reduce the file size, and see what takes up the space.                                                       |
+| **Export**    | Markdown, Word, Excel, plain text, images and PDF/A.                                                         |
+| **Recognise** | Make scans searchable and selectable, on your device.                                                        |
+| **Inspect**   | Fonts, attachments, hidden text, security and accessibility.                                                 |
+
+Exports and copies become new files beside the PDF.
+
+</details>
+
+### Read and write on the go
+
+Phones and tablets have a layout of their own, with large buttons, and a reading mode that fits the text to the screen.
+
+<img src=".github/assets/phones.webp" alt="The phone layout: a page with its toolbar, handwriting with the pen menu, and reading mode" width="100%">
+
+<details>
+<summary><b>What is different on mobile</b></summary>
+
+<br>
+
+- Marking up, writing, editing text, redacting, signing, arranging pages, exporting and text recognition are all there. The long list of tools is only on the desktop.
+- In the settings, choose which buttons are shown and in which order. The rest stays under **⋯** and **Add**. (On the desktop, right-click the toolbar and choose _Customize toolbar_.)
+- _Page quality_ in the settings lets you choose between smoother scrolling and sharper pages.
+
+</details>
 
 ## Install
 
-Take `main.js`, `manifest.json` and `styles.css` from the latest release, put them into
-`<vault>/.obsidian/plugins/darkline-pdf/` and turn the plugin on under Community plugins.
+The plugin isn't in Obsidian's community list yet:
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/L3-N0X/obsidian-darkline/releases/latest).
+2. Put them into `<your vault>/.obsidian/plugins/darkline-pdf/`.
+3. Restart Obsidian and turn on **Darkline PDF** under _Settings → Community plugins_.
+
+PDFs now open in Darkline. Turn the plugin off to get Obsidian's own viewer back; your annotations stay in the files.
+
+## Good to know
+
+<details>
+<summary><b>How is my work saved?</b></summary>
+
+<br>
+
+Into the PDF itself, a second after you stop. If the file was changed elsewhere in the meantime, for example by sync, your version goes to a copy named "… (my changes).pdf", so neither is lost.
+
+On the desktop, signed PDFs and ones with redactions are not saved by themselves: press <kbd>Ctrl</kbd>+<kbd>S</kbd>.
+
+</details>
+
+<details>
+<summary><b>Does it go online?</b></summary>
+
+<br>
+
+Not to open, read or edit PDFs. Text recognition downloads its models from Darkline's server (`anoma.ly`) the first time you use it, and then runs on your device. A few of Darkline's functions go online when you use them, such as checking a digital signature.
+
+</details>
+
+<details>
+<summary><b>Why is it 15 MB?</b></summary>
+
+<br>
+
+The whole editor is inside `main.js`, because Obsidian plugins may not download their parts. The first PDF after starting Obsidian takes a moment longer to open while the engine is unpacked.
+
+With **Obsidian Sync**, the Standard plan syncs files up to 5 MB, so install the plugin on each device by hand. The Plus plan syncs up to 200 MB a file.
+
+</details>
+
+<details>
+<summary><b>Does it work with other PDF plugins?</b></summary>
+
+<br>
+
+This plugin takes over opening `.pdf` files. Plugins that extend Obsidian's own PDF viewer, such as PDF++, have no effect on them while it is on.
+
+</details>
+
+<details>
+<summary><b>What has been tested?</b></summary>
+
+<br>
+
+Linux, and Android on a tablet with a pen and on a phone. It should also run on Windows, macOS, iPhone and iPad, but nobody has tried it there yet, and signing with a certificate and text recognition on mobile are untested too. Reports are welcome.
+
+</details>
 
 ## Development
+
+<details>
+<summary><b>Set up, build and test</b></summary>
+
+<br>
 
 Needs [just](https://just.systems), Node 24, pnpm and rustup.
 
@@ -76,8 +265,11 @@ Where things are:
   clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.
 - `tests/unit/`: run by `just check`. `tests/desktop/`: run by `just test-app`. `tests/device/`: with real stylus and
   finger events on an Android device over adb, by hand; each file says what it needs.
+- `.github/assets/`: the pictures in this file. `render.sh` makes the header.
+
+</details>
 
 ## Licences
 
 Darkline is by anomalyco, under Apache-2.0 or MIT; Rune is by anomalyco, under MIT; brotli-dec-wasm is
-under MIT or Apache-2.0. This plugin is not made or endorsed by anomalyco. See `THIRD-PARTY.md`.
+under MIT or Apache-2.0. See [THIRD-PARTY.md](THIRD-PARTY.md). This plugin is not made or endorsed by anomalyco.

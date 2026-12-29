@@ -3,7 +3,7 @@
   "name": "Darkline PDF",
   "version": "0.1.0",
   "minAppVersion": "1.8.0",
-  "description": "Read, annotate and write on PDFs with the Darkline engine.",
+  "description": "A full PDF editor in your vault: write with a pen, highlight, link quotes to notes, edit text, recognise scans and organise pages. Saved into the PDF itself.",
   "author": "L3-N0X",
   "isDesktopOnly": false
 }

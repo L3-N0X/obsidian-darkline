@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- The PDF in the README's pictures. Written for them, so it can be shown anywhere. -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>How Tides Work</title>
+<style>
+  @page { size: A4; margin: 0 }
+  * { box-sizing: border-box }
+  body { margin: 0; font: 11.6pt/1.55 "Noto Serif", Georgia, serif; color: #1c1f26 }
+  section { width: 210mm; height: 296.8mm; padding: 21mm 24mm 18mm; break-after: page; position: relative; overflow: hidden }
+  section:last-child { break-after: auto }
+  h1 { font: 27pt/1.1 "Archivo Black", sans-serif; margin: 0 0 3mm }
+  h2 { font: 13pt/1.3 "Archivo Black", sans-serif; margin: 7mm 0 2mm }
+  .by { font: 10.5pt Carlito, sans-serif; color: #6b7280; margin: 0 0 8mm }
+  p { margin: 0 0 3.2mm }
+  .lead { font-size: 13pt; line-height: 1.5 }
+  figure { margin: 5mm 0 }
+  figcaption, th { font: 10.5pt/1.4 Carlito, sans-serif; color: #6b7280 }
+  svg { display: block; width: 100% }
+  svg text { font: 12px Carlito, sans-serif; fill: #4b5563 }
+  .eq { text-align: center; font-size: 17pt; margin: 6mm 0; font-style: italic }
+  .eq span { display: inline-block; vertical-align: middle }
+  .eq .f span { display: block; padding: 0 2mm; line-height: 1.35 } .eq .f span + span { border-top: 1px solid }
+  table { border-collapse: collapse; width: 100% } td, th { text-align: left; padding: 1.7mm 2mm; border-bottom: 1px solid #d9dce2 }
+  .task { border: 1px solid #c9cdd6; border-radius: 3mm; padding: 5mm 6mm 2mm; margin-top: 6mm }
+  .n { position: absolute; bottom: 9mm; left: 0; right: 0; text-align: center; font: 9pt Carlito, sans-serif; color: #9aa0ab }
+</style>
+<section>
+  <h1>How Tides Work</h1>
+  <p class="by">Coastal Physics, Lecture 4</p>
+  <p class="lead">Twice a day the sea climbs the shore and falls back again. The Moon does most of the work, but not by simply pulling the water up.</p>
+  <h2>1. Two bulges, not one</h2>
+  <p>Gravity weakens with distance. The side of the Earth that faces the Moon is pulled a little harder than the centre, and the far side a little less. What raises the tide is this difference, not the pull itself.</p>
+  <p>The result is a bulge on each side. The Earth turns beneath both of them, so most coasts see two high tides a day.</p>
+  <figure>
+    <svg viewBox="0 0 460 170">
+      <ellipse cx="150" cy="82" rx="98" ry="58" fill="#dbeafe" stroke="#7aa7e0" />
+      <circle cx="150" cy="82" r="50" fill="#33548a" />
+      <path d="M210 82H380" stroke="#9aa0ab" stroke-dasharray="3 4" />
+      <circle cx="395" cy="82" r="15" fill="#c9cdd6" />
+      <path d="M216 82h20m-6-4 6 4-6 4M84 82H64m6-4-6 4 6 4" fill="none" stroke="#1c1f26" stroke-width="1.6" />
+      <text x="395" y="116" text-anchor="middle">Moon</text>
+      <text x="150" y="86" text-anchor="middle" style="fill: #fff">Earth</text>
+      <text x="262" y="60">near bulge</text><text x="6" y="60">far bulge</text>
+    </svg>
+    <figcaption>Figure 1. The tidal bulges, far larger than they are. In the open ocean they are about half a metre high.</figcaption>
+  </figure>
+  <h2>2. Why the Sun matters less</h2>
+  <p>The Sun pulls on the Earth far harder than the Moon does. Yet the tide depends on how quickly that pull changes with distance, and this falls with the cube of the distance:</p>
+  <div class="eq"><span>a&nbsp;=&nbsp;</span><span class="f"><span>2 G M r</span><span>d ³</span></span></div>
+  <div class="n">1</div>
+</section>
+<section>
+  <h2 style="margin-top: 0">3. Spring and neap tides</h2>
+  <p>At new and full moon, Sun and Moon line up and their effects add: spring tides. At half moon they work against each other, and the range is smallest: neap tides.</p>
+  <figure>
+    <svg viewBox="0 0 460 128" id="plot"><path d="M30 64H450M30 8V120" stroke="#c9cdd6" /><text x="34" y="14">height</text><text x="450" y="124" text-anchor="end">15 days</text></svg>
+    <figcaption>Figure 2. The height of the tide between two spring tides.</figcaption>
+  </figure>
+  <h2>4. The rule of twelfths</h2>
+  <p>The sea does not fall at a steady rate. Sailors estimate it by the hour after high water:</p>
+  <table>
+    <tr><th>Hour after high water<th>1<th>2<th>3<th>4<th>5<th>6
+    <tr><td>Part of the range<td>1/12<td>2/12<td>3/12<td>3/12<td>2/12<td>1/12
+  </table>
+  <div class="task">
+    <p><b>Exercise 1.</b> High water is at 14:10 and the range is 4.8 m. How far has the water fallen two hours later?</p>
+    <div style="height: 88mm"></div>
+  </div>
+  <div class="n">2</div>
+</section>
+<section>
+  <h2 style="margin-top: 0">5. Reading a tide table</h2>
+  <p>A tide table gives the time and height of each high and low water. Heights are measured from chart datum, a level the sea rarely falls below, so they can be added to the depths on a chart.</p>
+  <table>
+    <tr><th>Day<th>High water<th>Height<th>Low water<th>Height
+    <tr><td>Monday<td>02:05<td>5.6 m<td>08:17<td>0.8 m
+    <tr><td>Tuesday<td>02:51<td>5.4 m<td>09:02<td>1.0 m
+    <tr><td>Wednesday<td>03:40<td>5.1 m<td>09:50<td>1.4 m
+    <tr><td>Thursday<td>04:35<td>4.7 m<td>10:46<td>1.8 m
+  </table>
+  <p style="margin-top: 4mm">The times move on by about 50 minutes a day, because the Moon travels along its orbit while the Earth turns.</p>
+  <h2>6. What the coast adds</h2>
+  <p>Bays and channels change everything. A funnel-shaped bay squeezes the incoming water upwards, and a basin whose own rhythm matches the tide swings along with it, like a child on a swing pushed at the right moment.</p>
+  <div class="n">3</div>
+</section>
+<section>
+  <h2 style="margin-top: 0">7. Summary</h2>
+  <p>Tides come from the difference in the Moon's pull across the Earth. The Sun adds to it or takes from it, and the shape of the coast decides what arrives at the beach.</p>
+  <h2>Further questions</h2>
+  <p>1. Why are the two high tides of a day often not equally high?</p>
+  <p>2. How would the tides change if the Moon were twice as far away?</p>
+  <p>3. When is the safest time to cross a sandbank?</p>
+  <div class="n">4</div>
+</section>
+<script>
+  let d = "";
+  for (let t = 0; t <= 15; t += 0.03) {
+    const h = Math.cos((2 * Math.PI * t) / 0.5175) + 0.46 * Math.cos((2 * Math.PI * t) / 0.5);
+    d += `${d ? "L" : "M"}${(30 + t * 28).toFixed(1)} ${(64 - h * 33).toFixed(1)}`;
+  }
+  document.querySelector("#plot").insertAdjacentHTML("beforeend", `<path d="${d}" fill="none" stroke="#33548a" stroke-width="1.3"/>`);
+</script>
+</html>
