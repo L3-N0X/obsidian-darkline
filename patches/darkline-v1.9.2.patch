@@ -1,0 +1,695 @@
+diff --git a/apps/desktop/src/chrome.rs b/apps/desktop/src/chrome.rs
+index 75eded5..1b897ed 100644
+--- a/apps/desktop/src/chrome.rs
++++ b/apps/desktop/src/chrome.rs
+@@ -62,6 +62,7 @@ pub fn kit(dark: bool) -> &'static Kit {
+         // Checkbox labels read `std_text`, which the theme resolves to its legacy muted
+         // `text-base` grey; use the app's `text_base` so labels are crisp.
+         k.c.std_text = k.c.text_base;
++        crate::embed::theme(&mut k);
+         k
+     })
+ }
+@@ -159,6 +160,9 @@ pub fn progress(k: &Kit, muted: Color) -> Color {
+ pub const TITLEBAR_H: f32 = if cfg!(target_os = "macos") { 36.0 } else { 44.0 };
+ 
+ pub fn titlebar_h(text_scale: f32) -> f32 {
++    if crate::embed::on() {
++        return 0.0;
++    }
+     TITLEBAR_H / crate::app::sanitize_text_scale(text_scale).min(1.0)
+ }
+ const TOP_ROW_PAD: f32 = 8.0;
+@@ -391,6 +395,9 @@ fn tab_bar_metrics(insets: rune::ChromeInsets, text_scale: f32) -> (f32, f32, f3
+ }
+ 
+ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32>) -> El {
++    if crate::embed::on() {
++        return el().key("tabs").h(0.0);
++    }
+     let c = &k.c;
+     let (bar_h, row_pad, leading_pad, top_inset) = tab_bar_metrics(insets, s.observed_text_scale.get());
+     let horizontal_tabs = !s.tab_layout.vertical;
+diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
+index 0dd521a..3e2b9b0 100644
+--- a/apps/desktop/src/edit/markup.rs
++++ b/apps/desktop/src/edit/markup.rs
+@@ -1291,6 +1291,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+     found.is_some()
+ }
+ 
++thread_local! {
++    /// The stroke being drawn: a pressure for each of its points (a pen's), else empty.
++    static PRESSURES: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++fn pen_pressure(d: &Drag) -> Option<f64> {
++    if d.telemetry.kind != rune::PointerKind::Pen { return None; }
++    d.telemetry.metrics.and_then(|m| m.pressure).map(|p| f64::from(p).clamp(0.05, 1.0))
++}
++
+ fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
+     let tab = s.tab()?;
+     let l = &tab.view.layout;
+@@ -1664,6 +1673,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+                     close_note(s);
+                     s.edit.mk.picked = None;
+                     (s.edit.mk.ink_open, s.edit.mk.fill_open) = (false, false);
++                    PRESSURES.with_borrow_mut(|p| { p.clear(); p.extend(pen_pressure(d)); });
+                     s.edit.mk.drawing = Some((page, vec![pt]));
+                 }
+                 Phase::Move => {
+@@ -1673,6 +1683,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+                             Tool::Ink => {
+                                 if pts.last().is_none_or(|l| (l[0] - pt[0]).abs() + (l[1] - pt[1]).abs() > 0.5) {
+                                     pts.push(pt);
++                                    PRESSURES.with_borrow_mut(|p| if !p.is_empty() { let v = pen_pressure(d).unwrap_or(p[p.len() - 1]); p.push(v); });
+                                 }
+                             }
+                             _ => {
+@@ -1697,7 +1708,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+                             return true;
+                         }
+                         let shape = match tool {
+-                            Tool::Ink => Some(Shape::Ink(vec![pts])),
++                            Tool::Ink => Some(PRESSURES.with_borrow_mut(|p| {
++                                let p = std::mem::take(p);
++                                if p.len() == pts.len() && !p.is_empty() {
++                                    Shape::PressureInk(vec![pts.iter().zip(p).map(|(q, p)| [q[0], q[1], p]).collect()])
++                                } else {
++                                    Shape::Ink(vec![pts])
++                                }
++                            })),
+                             Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
+                             Tool::Ellipse if size > 2.0 && r[2] > r[0] && r[3] > r[1] => Some(Shape::Circle(r)),
+                             Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
+diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
+new file mode 100644
+index 0000000..94cdbd7
+--- /dev/null
++++ b/apps/desktop/src/embed.rs
+@@ -0,0 +1,58 @@
++//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
++use rune::Color;
++use rune_kit::Kit;
++
++#[cfg(target_arch = "wasm32")]
++fn host() -> Option<wasm_bindgen::JsValue> {
++    js_sys::Reflect::get(&js_sys::global(), &"__DL_HOST".into()).ok().filter(wasm_bindgen::JsValue::is_object)
++}
++#[cfg(target_arch = "wasm32")]
++pub fn on() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| host().is_some())
++}
++#[cfg(not(target_arch = "wasm32"))]
++pub fn on() -> bool { false }
++
++/// `__DL_HOST.theme[name]`, a `#RRGGBB` the host read from its own theme.
++#[cfg(target_arch = "wasm32")]
++fn colour(name: &str) -> Option<Color> {
++    let theme = js_sys::Reflect::get(&host()?, &"theme".into()).ok()?;
++    rune::color::hex(&js_sys::Reflect::get(&theme, &name.into()).ok()?.as_string()?)
++}
++#[cfg(not(target_arch = "wasm32"))]
++fn colour(_: &str) -> Option<Color> { None }
++
++/// The host's colours over the kit's.
++pub fn theme(k: &mut Kit) {
++    if !on() { return; }
++    let c = &mut k.c;
++    if let Some(v) = colour("base") { (c.page, c.bg_base, c.layer_01) = (v, v, v); }
++    if let Some(v) = colour("deep") { c.bg_deep = v; }
++    if let Some(v) = colour("raised") { (c.layer_02, c.layer_03) = (v, v); }
++    if let Some(v) = colour("text") { (c.text_base, c.std_text, c.icon_base) = (v, v, v); }
++    if let Some(v) = colour("muted") { (c.text_muted, c.icon_muted) = (v, v); }
++    if let Some(v) = colour("border") { (c.border_muted, c.border_base) = (v, v); }
++    if let Some(v) = colour("accent") {
++        (c.bg_accent, c.text_accent, c.icon_accent, c.border_focus, c.bg_icon_button_contrast) = (v, v, v, v, v);
++    }
++}
++
++#[cfg(target_arch = "wasm32")]
++#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
++export function inkTake() { const h = globalThis.__DL_HOST; return h?.inkTake ? h.inkTake() : new Float64Array(0); }
++export function inkView(v) { globalThis.__DL_HOST?.inkView?.(v); }
++export function inkWaker(wake, place, halt) { if (globalThis.__DL_HOST) Object.assign(globalThis.__DL_HOST, { wake, place, halt }); }
++"#)]
++extern "C" {
++    /// The strokes the host has drawn since it was last asked (`MobileView::host_ink`).
++    #[wasm_bindgen(js_name = inkTake)]
++    pub fn ink_take() -> Vec<f64>;
++    /// Whether the pen is out (`MobileView::ink_view`).
++    #[wasm_bindgen(js_name = inkView)]
++    pub fn ink_view(view: &[f64]);
++    /// How the host has its queue read now: nothing else runs a poll while the app is idle.
++    #[wasm_bindgen(js_name = inkWaker)]
++    /// And where the pages are right now, and how to stop them coasting (`host_ink`).
++    pub fn ink_waker(wake: wasm_bindgen::JsValue, place: wasm_bindgen::JsValue, halt: wasm_bindgen::JsValue);
++}
+diff --git a/apps/desktop/src/lib.rs b/apps/desktop/src/lib.rs
+index 6d73ed9..ea94216 100644
+--- a/apps/desktop/src/lib.rs
++++ b/apps/desktop/src/lib.rs
+@@ -59,6 +59,7 @@ pub mod nav;
+ // The offers' queue: the default PDF reader's, then Connect OpenCode's.
+ #[cfg(feature = "fs")]
+ pub mod offers;
++pub mod embed;
+ pub mod open_url;
+ #[cfg(feature = "ocr-native")]
+ pub mod ocr;
+diff --git a/apps/desktop/src/mobile_web.rs b/apps/desktop/src/mobile_web.rs
+index 01148de..63dd693 100644
+--- a/apps/desktop/src/mobile_web.rs
++++ b/apps/desktop/src/mobile_web.rs
+@@ -257,6 +257,14 @@ fn init() -> Browser {
+     crate::store::start();
+     let mut reader = MobileView::new();
+     reader.hold_home = true;
++    reader.single = crate::embed::on();
++    if reader.single {
++        crate::embed::ink_waker(
++            Closure::<dyn Fn()>::new(|| boot::wake()).into_js_value(),
++            Closure::<dyn Fn() -> Vec<f64>>::new(reader_mobile_view::host_ink::place).into_js_value(),
++            Closure::<dyn Fn()>::new(reader_mobile_view::host_ink::halt).into_js_value(),
++        );
++    }
+     reader.set_tablet_hint(tablet());
+     let tab_layout = crate::store::state().get("tablet_tabs").unwrap_or(reader.tab_layout);
+     reader.tab_layout = tab_layout;
+@@ -427,6 +435,17 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+             ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
+         }
+     }
++    if s.single {
++        let queue = crate::embed::ink_take();
++        if !queue.is_empty() {
++            s.host_ink(&queue);
++            changed = true;
++        }
++        crate::embed::ink_view(&s.ink_view());
++    }
++    if s.single && s.autosave(now) {
++        tx.wake_after(std::time::Duration::from_millis(300));
++    }
+     while let Some((request, group)) = s.take_group_request() {
+         let saving = s.saving_request(&request);
+         let sign_image = matches!(&request, Request::SignImage);
+@@ -540,8 +559,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+     }
+     // An IndexedDB read can install a document after the last input event.
+     // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
+-    changed |= b.recovery.poll(s, now, tx);
+-    changed |= b.recents.poll(s);
++    if !s.single {
++        changed |= b.recovery.poll(s, now, tx);
++        changed |= b.recents.poll(s);
++    }
+     changed | s.poll(now, tx)
+ }
+ pub fn run() {
+diff --git a/crates/mobile-view/src/editing.rs b/crates/mobile-view/src/editing.rs
+index a1e787a..a51f278 100644
+--- a/crates/mobile-view/src/editing.rs
++++ b/crates/mobile-view/src/editing.rs
+@@ -83,6 +83,27 @@ impl MobileView {
+         self.error = None;
+         Ok(bytes)
+     }
++    /// Hands the host the document a moment after its last edit.
++    pub fn autosave(&mut self, now: f64) -> bool {
++        // What the host's file holds is the last state handed to it, whether or not it has said so
++        // yet: an undo back to an earlier saved state is a change to that file too.
++        let revision = self.revision();
++        if self.edit.is_none() || self.field.is_some() || revision == self.autosave.2 {
++            return false;
++        }
++        if self.autosave.0 != revision {
++            self.autosave = (revision, now, self.autosave.2);
++        }
++        if now - self.autosave.1 < 1.0 {
++            return true;
++        }
++        self.autosave.2 = revision;
++        if let Ok(bytes) = self.save_bytes() {
++            let name = self.name.clone();
++            self.request(Request::Save(name, bytes));
++        }
++        false
++    }
+     pub(super) fn send_pdf(&mut self, request: fn(String, Vec<u8>) -> Request) {
+         match self.save_bytes() {
+             Ok(bytes) => {
+diff --git a/crates/mobile-view/src/gesture.rs b/crates/mobile-view/src/gesture.rs
+index f5055d5..75a77d5 100644
+--- a/crates/mobile-view/src/gesture.rs
++++ b/crates/mobile-view/src/gesture.rs
+@@ -19,6 +19,19 @@ const FRICTION: f32 = 2.002_002_7;
+ const SAMPLE_WINDOW: f64 = 0.096;
+ const STOP: f32 = 18.;
+ 
++/// A stylus on the page. Once one has drawn, fingers scroll and only the pen inks.
++#[derive(Default)]
++pub(super) struct Pen {
++    down: bool,
++    seen: bool,
++    last: f64,
++    pressure: f32,
++    pub(super) pressures: Vec<f32>,
++}
++
++/// How long after the pen lifts a new contact still counts as the resting palm.
++const PALM: f64 = 0.5;
++
+ #[derive(Default)]
+ struct Motion(std::collections::VecDeque<(f64, Point)>);
+ 
+@@ -160,6 +173,33 @@ impl MobileView {
+         matches!(self.gesture.mode, Mode::Marking)
+     }
+ 
++    /// A pen is in use, though the host draws its lines: fingers scroll from now on.
++    pub(crate) fn pen_seen(&mut self) {
++        self.pen.seen = true;
++    }
++    /// A stylus sample, as `touch` with its pressure.
++    pub(crate) fn pen(&mut self, phase: Phase, at: Point, now: f64, pressure: Option<f32>) {
++        if phase == Phase::Start {
++            // The palm may land first: what it began ends here.
++            if matches!(self.gesture.mode, Mode::Held | Mode::Marking) {
++                self.selection = None;
++            }
++            self.gesture = Gesture::default();
++            self.stroke.clear();
++        }
++        (self.pen.down, self.pen.seen, self.pen.last) = (true, true, now);
++        // The lift reports no force: it keeps the last one felt.
++        if let Some(p) = pressure.filter(|p| *p > 0.) {
++            self.pen.pressure = p;
++        }
++        self.touch(phase, u64::MAX, at, now);
++        self.pen.down = !matches!(phase, Phase::End | Phase::Cancel);
++    }
++    /// A finger's contact to leave alone: a palm, with the pen down or just lifted.
++    pub(crate) fn palm(&self, phase: Phase, now: f64) -> bool {
++        self.pen.down || (phase == Phase::Start && self.pen.seen && matches!(self.tool, Some(Tool::Ink | Tool::Signature)) && now - self.pen.last < PALM)
++    }
++
+     /// Coordinates are local to the surface, times in seconds on the host's steady clock.
+     pub fn touch(&mut self, phase: Phase, id: u64, at: Point, now: f64) {
+         if self.layout.is_empty() || !at.x.is_finite() || !at.y.is_finite() || !now.is_finite() {
+@@ -173,7 +213,14 @@ impl MobileView {
+                         Mode::Brake
+                     } else if let Some((fixed, offset)) = self.handle_at(at) {
+                         Mode::Handle { fixed, offset }
++                    } else if !pending && self.pen.seen && !self.pen.down && matches!(self.tool, Some(Tool::Ink | Tool::Signature)) {
++                        // Pans, and never taps or holds.
++                        Mode::Brake
+                     } else if !pending && matches!(self.tool, Some(Tool::Ink | Tool::Signature)) {
++                        self.pen.pressures.clear();
++                        if self.pen.down {
++                            self.pen.pressures.push(self.pen.pressure);
++                        }
+                         self.target = self.anchor(at);
+                         self.stroke.clear();
+                         self.stroke.push(self.target.1);
+@@ -317,6 +364,9 @@ impl MobileView {
+                 let (page, p) = self.anchor(at);
+                 if page == self.target.0 && self.stroke.last().is_none_or(|last| distance(*last, p) > 0.05) {
+                     self.stroke.push(p);
++                    if self.pen.down {
++                        self.pen.pressures.push(self.pen.pressure);
++                    }
+                 }
+                 if phase == Phase::End {
+                     if self.stroke.len() > 1
+@@ -331,6 +381,9 @@ impl MobileView {
+         }
+     }
+     pub(super) fn animate(&mut self, now: f64) -> bool {
++        if host_ink::halted() {
++            self.gesture.velocity = [0.; 2];
++        }
+         let g = &mut self.gesture;
+         if matches!(g.mode, Mode::Pending) {
+             if now - g.down >= HOLD && self.sign.pending.is_none() {
+diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
+new file mode 100644
+index 0000000..b434a89
+--- /dev/null
++++ b/crates/mobile-view/src/host_ink.rs
+@@ -0,0 +1,156 @@
++//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
++//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
++use super::*;
++use reader_ops::edit::annots::{self, Markup, Shape};
++use std::cell::{Cell, RefCell};
++
++/// Whether the pen is out and what it can take back: `[inking, undo, redo]`.
++pub type InkView = [f64; 3];
++/// Numbers before an operation's points: kind, point count, page, width, r, g, b, opacity.
++const HEAD: usize = 8;
++
++thread_local! {
++    static PLACE: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
++    static HALT: Cell<bool> = const { Cell::new(false) };
++}
++
++/// Where the pages are on the surface at this moment: `[zoom, (page, x, y, width, height)*]`.
++/// Scrolling moves pages between polls, so the host asks as its pen lands instead of being told.
++pub fn place() -> Vec<f64> {
++    PLACE.with_borrow(Clone::clone)
++}
++/// Stops a page still coasting, before its next frame: the pen has landed on it.
++pub fn halt() {
++    HALT.set(true);
++}
++pub(crate) fn halted() -> bool {
++    HALT.replace(false)
++}
++
++impl MobileView {
++    pub fn ink_view(&self) -> InkView {
++        let inking = self.doc.is_some() && self.tool == Some(Tool::Ink) && self.sheet.is_none() && !self.reading;
++        let (undo, redo) = self.edit.as_ref().map_or((false, false), |e| (e.can_undo(), e.can_redo()));
++        [inking, undo, redo].map(|v| f64::from(u8::from(v)))
++    }
++
++    /// Called wherever the scroll or the zoom changes.
++    pub(crate) fn publish_place(&self) {
++        let z = self.zoom();
++        PLACE.with_borrow_mut(|out| {
++            out.clear();
++            out.push(z.into());
++            for page in self.visible() {
++                let (at, size) = (self.layout.to_view(page, Point::new(0., 0.)), self.layout.sizes[page]);
++                out.extend([page as f64, (at.x - self.scroll[0]).into(), (at.y - self.scroll[1]).into(), (size.w * z).into(), (size.h * z).into()]);
++            }
++        });
++    }
++
++    /// Applies the host's queue: 0 a stroke (x, y, pressure; pressures all 1 for an even line),
++    /// 1 an eraser's path, 2 undo, 3 redo, 4 leave the pen, 5 a pen is here. Points are
++    /// the page's own, so scrolling or zooming before they arrive can't move them.
++    pub fn host_ink(&mut self, data: &[f64]) {
++        let mut rest = data;
++        let mut strokes: Vec<(usize, markup::Feedback)> = Vec::new();
++        while rest.len() >= HEAD {
++            let (head, tail) = rest.split_at(HEAD);
++            let n = (head[1].max(0.) as usize * 3).min(tail.len());
++            let (points, next) = tail.split_at(n);
++            rest = next;
++            let result = match head[0] as u8 {
++                0 => self.host_stroke(head, points, &mut strokes),
++                1 => self.flush_ink(&mut strokes).and_then(|_| self.host_erase(head, points)),
++                2 => self.flush_ink(&mut strokes).map(|_| self.undo()),
++                3 => self.flush_ink(&mut strokes).map(|_| self.redo()),
++                5 => {
++                    self.pen_seen();
++                    Ok(())
++                }
++                _ => {
++                    self.tool = None;
++                    Ok(())
++                }
++            };
++            if let Err(e) = result {
++                self.report(e);
++            }
++        }
++        if let Err(e) = self.flush_ink(&mut strokes) {
++            self.report(e);
++        }
++    }
++
++    /// Shows the strokes applied so far: one new preview for all of them.
++    fn flush_ink(&mut self, strokes: &mut Vec<(usize, markup::Feedback)>) -> Result<(), String> {
++        if strokes.is_empty() {
++            return Ok(());
++        }
++        self.preview_document()?;
++        for (page, line) in strokes.drain(..) {
++            if self.paint.replacing(page) {
++                self.feedback.push((page, line));
++            }
++        }
++        Ok(())
++    }
++
++    /// The page the path is on, and its points.
++    fn host_points(&self, head: &[f64], points: &[f64]) -> Option<(usize, Vec<[f64; 3]>)> {
++        let page = head[2] as usize;
++        let points = points.chunks_exact(3).filter(|p| p.iter().all(|v| v.is_finite())).map(|p| [p[0], p[1], p[2]]);
++        (page < self.layout.len()).then(|| (page, points.collect()))
++    }
++
++    fn host_stroke(&mut self, head: &[f64], points: &[f64], strokes: &mut Vec<(usize, markup::Feedback)>) -> Result<(), String> {
++        let Some((page, points)) = self.host_points(head, points) else { return Ok(()) };
++        if points.len() < 2 {
++            return Ok(());
++        }
++        let (width, color, opacity) = (head[3], [head[4], head[5], head[6]], head[7]);
++        let line = points.iter().map(|p| Point::new(p[0] as f32, p[1] as f32)).collect();
++        let even = points.iter().all(|p| p[2] >= 1.);
++        let pressures = if even { vec![] } else { points.iter().map(|p| p[2] as f32).collect() };
++        let shape = if even { Shape::Ink(vec![points.iter().map(|p| [p[0], p[1]]).collect()]) } else { Shape::PressureInk(vec![points]) };
++        let (id, date) = annots::stamp();
++        self.editor()?.apply(Op::AddMarkup { page, markup: Markup { shape, color, opacity, width, ..Markup::default() }, id, date }).map_err(|e| e.to_string())?;
++        let [r, g, b] = color.map(|c| rune::color::srgb_decode(c as f32));
++        strokes.push((page, markup::Feedback::Host(Color { r, g, b, a: opacity as f32 }, width as f32, line, pressures)));
++        Ok(())
++    }
++
++    /// Whole lines the eraser crossed go.
++    fn host_erase(&mut self, head: &[f64], points: &[f64]) -> Result<(), String> {
++        let Some((page, path)) = self.host_points(head, points) else { return Ok(()) };
++        let reach = head[3];
++        let near = |p: [f64; 2], a: [f64; 2], b: [f64; 2], reach: f64| {
++            let d = [b[0] - a[0], b[1] - a[1]];
++            let len = d[0] * d[0] + d[1] * d[1];
++            let t = if len > 0. { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len).clamp(0., 1.) } else { 0. };
++            (p[0] - a[0] - d[0] * t).hypot(p[1] - a[1] - d[1] * t) <= reach
++        };
++        let hit = |line: &[[f64; 2]], width: f64| {
++            let reach = reach + width / 2.;
++            path.iter().any(|e| {
++                let e = [e[0], e[1]];
++                line.first().is_some_and(|p| near(e, *p, *p, reach)) || line.windows(2).any(|s| near(e, s[0], s[1], reach))
++            })
++        };
++        let items: Vec<_> = annots::list(self.editor()?, page)
++            .map_err(|e| e.to_string())?
++            .into_iter()
++            .filter(|a| {
++                a.markup.as_ref().is_some_and(|m| match &m.shape {
++                    Shape::Ink(lines) => lines.iter().any(|l| hit(l, m.width)),
++                    Shape::PressureInk(lines) => lines.iter().any(|l| hit(&l.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>(), m.width)),
++                    _ => false,
++                })
++            })
++            .map(|a| (page, a.annot))
++            .collect();
++        if items.is_empty() {
++            return Ok(());
++        }
++        self.apply(Op::DeleteAnnots { items })
++    }
++}
+diff --git a/crates/mobile-view/src/lib.rs b/crates/mobile-view/src/lib.rs
+index 2ada37e..d09f48c 100644
+--- a/crates/mobile-view/src/lib.rs
++++ b/crates/mobile-view/src/lib.rs
+@@ -4,6 +4,7 @@ mod editing;
+ mod export;
+ mod forms;
+ mod gesture;
++pub mod host_ink;
+ mod markup;
+ mod navigation;
+ mod ocr;
+@@ -282,6 +283,12 @@ pub struct MobileView {
+     paint: render::Paint,
+     /// A host rendering between frames can keep Home visible until the first previews land.
+     pub hold_home: bool,
++    /// One document in a host view: no tabs, saved back on its own.
++    pub single: bool,
++    /// The stylus: whether it is down, and the pressure behind each point of `stroke`.
++    pen: gesture::Pen,
++    /// The revision last seen, since when, and the one last sent to the host.
++    autosave: (u64, f64, u64),
+     /// While held, the Home recents as they were when the open began. Opening reorders or
+     /// adds a row; shown at once, it pushes Home's buttons down for the frames before the reveal.
+     opening: Option<Vec<recents::RecentFile>>,
+@@ -373,6 +380,9 @@ impl MobileView {
+             gesture: Default::default(),
+             paint: Default::default(),
+             hold_home: false,
++            single: false,
++            pen: Default::default(),
++            autosave: (0, 0.0, 0),
+             opening: None,
+             requests: Default::default(),
+             recents: Default::default(),
+@@ -526,10 +536,10 @@ impl MobileView {
+         reader_i18n::Language::current().rtl()
+     }
+     pub fn rail_active(&self) -> bool {
+-        self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
++        !self.single && self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
+     }
+     pub fn horizontal_tabs(&self) -> bool {
+-        self.tablet_mode()
++        !self.single && self.tablet_mode()
+             && !self.rail_active()
+             && (Self::tablet_landscape(self.window) || self.pages.len() > 1)
+     }
+@@ -1418,6 +1428,9 @@ impl MobileView {
+         if offset != self.offset.get() {
+             self.offset.snap(offset);
+         }
++        if self.single {
++            self.publish_place();
++        }
+     }
+ 
+     pub fn pan(&mut self, dx: f32, dy: f32) {
+@@ -1436,7 +1449,9 @@ impl MobileView {
+         let widest = self.layout.sizes.iter().map(|s| s.w).fold(1., f32::max);
+         let [top, right, bottom, left] = self.view_insets();
+         self.fit = ((self.viewport[0] - 16. - right - left).max(1.) / widest).clamp(0.01, 8.);
+-        let z = (self.fit * ratio).clamp(self.fit, 16.);
++        // In a host's pane a page can be seen whole, and several at once.
++        let least = if self.single { self.fit * 0.2 } else { self.fit };
++        let z = (self.fit * ratio).clamp(least, 16.);
+         self.layout = Layout::new(self.layout.sizes.clone(), z, self.viewport, self.scale);
+         // Reserve just the leading and trailing gutters. Pages scroll under the bars;
+         // hiding the chrome never shifts text out from under a finger.
+diff --git a/crates/mobile-view/src/markup.rs b/crates/mobile-view/src/markup.rs
+index 82929a1..96452c6 100644
+--- a/crates/mobile-view/src/markup.rs
++++ b/crates/mobile-view/src/markup.rs
+@@ -39,9 +39,15 @@ impl Swatch {
+ // texture set lands. Coordinates are page-local, so pinch and pan stay live.
+ pub(super) enum Feedback {
+     Mark(Tool, Color, Vec<Rect>),
+-    Stroke(Color, Vec<Point>),
++    /// Its points, and a pen's pressure at each (else empty).
++    Stroke(Color, Vec<Point>, Vec<f32>),
++    /// A host's line, with its width in points.
++    Host(Color, f32, Vec<Point>, Vec<f32>),
+ }
+ 
++/// A pen's line at full pressure, in points.
++pub(super) const PEN_WIDTH: f32 = 3.;
++
+ impl MobileView {
+     pub(super) fn swatch(&self, t: Tool) -> Swatch {
+         self.colours.get(&t).copied().unwrap_or(match t {
+@@ -135,18 +141,24 @@ impl MobileView {
+             let page = self.target.0;
+             self.apply(Op::AddSignature { page, rect: r, sig, id, date })?;
+             if self.paint.replacing(page) {
+-                self.feedback.push((page, Feedback::Stroke(rune_theme_opencode::scale("blue", self.dark_pages(), 11), std::mem::take(&mut self.stroke))));
++                self.feedback.push((page, Feedback::Stroke(rune_theme_opencode::scale("blue", self.dark_pages(), 11), std::mem::take(&mut self.stroke), vec![])));
+             }
+             return Ok(());
+         }
+         let points: Vec<[f64; 2]> = self.stroke.iter().map(|p| [p.x as f64, p.y as f64]).collect();
+         let page = self.target.0;
+-        let shape = Shape::Ink(vec![points]);
++        let pressures = std::mem::take(&mut self.pen.pressures);
++        let pen = pressures.len() == points.len();
++        let shape = if pen {
++            Shape::PressureInk(vec![points.iter().zip(&pressures).map(|(q, p)| [q[0], q[1], f64::from(*p)]).collect()])
++        } else {
++            Shape::Ink(vec![points])
++        };
+         let (id, date) = annots::stamp();
+-        let markup = Markup { shape, color: self.swatch(Tool::Ink).pdf(), width: 2.0, ..Markup::default() };
++        let markup = Markup { shape, color: self.swatch(Tool::Ink).pdf(), width: if pen { f64::from(PEN_WIDTH) } else { 2.0 }, ..Markup::default() };
+         self.apply(Op::AddMarkup { page, markup, id, date })?;
+         if self.paint.replacing(page) {
+-            self.feedback.push((page, Feedback::Stroke(self.swatch(Tool::Ink).paint(), std::mem::take(&mut self.stroke))));
++            self.feedback.push((page, Feedback::Stroke(self.swatch(Tool::Ink).paint(), std::mem::take(&mut self.stroke), if pen { pressures } else { vec![] })));
+         }
+         self.stroke.clear();
+         Ok(())
+diff --git a/crates/mobile-view/src/ui.rs b/crates/mobile-view/src/ui.rs
+index b5154f7..3bd2076 100644
+--- a/crates/mobile-view/src/ui.rs
++++ b/crates/mobile-view/src/ui.rs
+@@ -346,6 +346,9 @@ impl<H: Host> Ui<'_, H> {
+                     TouchPhase::Cancelled => Phase::Cancel,
+                 };
+                 let s = host.mobile();
++                if s.palm(phase, e.time) {
++                    return true;
++                }
+                 let before = (s.visible(), s.page());
+                 s.touch(phase, e.id, Point::new(e.x, e.y), e.time);
+                 if phase == Phase::Move && s.gesture.panning() && s.live_pan(before.0, before.1) {
+@@ -364,7 +367,11 @@ impl<H: Host> Ui<'_, H> {
+                     rune::Phase::Up if d.cancelled => Phase::Cancel,
+                     rune::Phase::Up => Phase::End,
+                 };
+-                host.mobile().touch(phase, 0, Point::new(d.x, d.y), d.time);
++                if d.telemetry.kind == rune::PointerKind::Pen {
++                    host.mobile().pen(phase, Point::new(d.x, d.y), d.time, d.telemetry.metrics.and_then(|m| m.pressure));
++                } else {
++                    host.mobile().touch(phase, 0, Point::new(d.x, d.y), d.time);
++                }
+                 tx.wake_after(std::time::Duration::ZERO);
+             });
+         let z = s.zoom();
+@@ -389,9 +396,17 @@ impl<H: Host> Ui<'_, H> {
+                 };
+                 page = page.child(hit);
+             }
+-            let stroke = |points: &[Point], ink| {
++            let stroke = |points: &[Point], pressures: &[f32], width: Option<f32>, ink: Color| {
+                 let points = points.iter().map(|p| [p.x * z, p.y * z]).collect::<Vec<_>>();
+-                let stroke = rune::shape::Shape::new().stroke(points, 2. * z, on_paper(ink));
++                let stroke = if pressures.len() == points.len() {
++                    // As the PDF draws it: each segment its own width, round-capped.
++                    points.windows(2).zip(pressures.windows(2)).fold(rune::shape::Shape::new(), |s, (q, p)| {
++                        let w = (p[0].clamp(0.1, 1.) + p[1].clamp(0.1, 1.)) * 0.5 * width.unwrap_or(markup::PEN_WIDTH) * z;
++                        s.line(q[0], q[1], w, rune::LineCap::Round, on_paper(ink))
++                    })
++                } else {
++                    rune::shape::Shape::new().stroke(points, width.unwrap_or(2.) * z, on_paper(ink))
++                };
+                 rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height())
+             };
+             let mark = |t: Tool, r: Rect, ink: Color| match t {
+@@ -410,7 +425,8 @@ impl<H: Host> Ui<'_, H> {
+                             page = page.child(mark(*tool, *r, *ink));
+                         }
+                     }
+-                    markup::Feedback::Stroke(ink, points) => page = page.child(stroke(points, *ink)),
++                    markup::Feedback::Stroke(ink, points, p) => page = page.child(stroke(points, p, None, *ink)),
++                    markup::Feedback::Host(ink, width, points, p) => page = page.child(stroke(points, p, Some(*width), *ink)),
+                 }
+             }
+             for r in s.selected_rects_on_page(i) {
+@@ -437,7 +453,7 @@ impl<H: Host> Ui<'_, H> {
+             }
+             if i == s.target.0 && s.stroke.len() > 1 {
+                 let ink = if s.tool == Some(Tool::Signature) { rune_theme_opencode::scale("blue", night, 11) } else { s.swatch(Tool::Ink).paint() };
+-                page = page.child(stroke(&s.stroke, ink));
++                page = page.child(stroke(&s.stroke, &s.pen.pressures, None, ink));
+             }
+             canvas = canvas.child(self.committed(page, i, z));
+         }
+diff --git a/crates/mobile-view/src/ui/bars.rs b/crates/mobile-view/src/ui/bars.rs
+index bb3f897..9a96cb8 100644
+--- a/crates/mobile-view/src/ui/bars.rs
++++ b/crates/mobile-view/src/ui/bars.rs
+@@ -169,7 +169,7 @@ impl<H: Host> Ui<'_, H> {
+                     .child(self.primary(t::done(), MobileView::back)),
+             );
+         }
+-        if let Some(t) = s.tool.filter(|_| s.is_editable()) {
++        if let Some(t) = s.tool.filter(|t| s.is_editable() && !(s.single && *t == Tool::Ink)) {
+             let mut controls = pill(y, (width - 32.).min(400.)).key("active-tool");
+             if matches!(t, Tool::Highlight | Tool::Underline | Tool::Strikeout) {
+                 for (mark, glyph) in [(Tool::Highlight, &icons::HIGHLIGHT), (Tool::Underline, &icons::UNDERLINE), (Tool::Strikeout, &icons::STRIKE)] {

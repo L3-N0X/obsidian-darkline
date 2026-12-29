@@ -1,0 +1,12 @@
+{
+  "name": "obsidian-darkline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "engine": "scripts/engine.sh",
+    "pack": "node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

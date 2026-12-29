@@ -1,0 +1,10 @@
+.dl-pen { position: absolute; left: 50%; bottom: calc(14px + var(--dl-inset, 0px)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 16px); overflow-x: auto; padding: 6px 10px; border-radius: 28px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-l); touch-action: pan-x; user-select: none; }
+.dl-pen button { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: none; box-shadow: none; }
+.dl-pen .is-active { background: var(--background-modifier-active-hover); color: var(--interactive-accent); }
+.dl-pen .is-disabled { opacity: .3; }
+.dl-pen .dl-swatch { width: 34px; height: 34px; }
+.dl-pen .dl-swatch::before { content: ""; flex: none; display: block; position: static; margin: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dl); border: 1px solid var(--background-modifier-border-hover); }
+.dl-pen .dl-swatch.is-active { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.dl-pen .dl-own { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; }
+.dl-pen .dl-width div { border-radius: 50%; background: currentColor; }
+.dl-pen .dl-gap { flex: none; width: 1px; height: 24px; margin: 0 4px; background: var(--background-modifier-border); }

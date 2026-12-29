@@ -1,0 +1,9 @@
+{
+  "id": "darkline-pdf",
+  "name": "Darkline PDF",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.0",
+  "description": "Read, annotate and write on PDFs with the Darkline engine.",
+  "author": "L3-N0X",
+  "isDesktopOnly": false
+}

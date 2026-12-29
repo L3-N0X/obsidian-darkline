@@ -1,0 +1,16 @@
+diff --git a/crates/rune-render-core/src/pipelines.rs b/crates/rune-render-core/src/pipelines.rs
+index 097d418b..d4546e4a 100644
+--- a/crates/rune-render-core/src/pipelines.rs
++++ b/crates/rune-render-core/src/pipelines.rs
+@@ -291,7 +291,10 @@ impl Renderer {
+         }
+         let adapter_info = device.adapter_info();
+         let is_software_adapter = crate::upload::is_software_device_type(adapter_info.device_type);
+-        let cpu_atlas_fills = is_software_adapter
++        // A browser compiles the fill's pipeline when the first glyph needs it, on the frame that
++        // needs it: over a second on a Mali tablet, in the middle of a scroll.
++        let cpu_atlas_fills = cfg!(target_arch = "wasm32")
++            || is_software_adapter
+             || rune_gpu::present_policy::dx12_uses_cpu_glyph_atlas_fills(&adapter_info);
+         let allow_atlas_t2t_copy =
+             !rune_gpu::present_policy::dx12_disables_sub4byte_t2t_copy(&adapter_info);
