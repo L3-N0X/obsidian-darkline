@@ -10,3 +10,4 @@ that can be seen, with a build in `dist/`.
 - `src/frame/` runs in the PDF's frame, before Darkline: no Obsidian there, and its own window and document.
 - Pen changes need real events from a device (`adb shell input stylus`): made-up ones miss Chromium's quirks.
 - Never build or test in a vault that isn't `dev-vault/`, `build/obsidian/` or the device's test vault.
+- `main` only takes pull requests. Never push to it, also where the account could.

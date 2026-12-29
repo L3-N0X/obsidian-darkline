@@ -1,4 +1,4 @@
-// Sets a new version, commits and pushes it. On main, CI then builds and publishes the release.
+// Opens a pull request with a new version. Once it is merged, CI builds and publishes the release.
 //   node scripts/release.mjs patch|minor|major|1.2.3
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -29,6 +29,11 @@ if (run("rev-parse", "HEAD") !== run("rev-parse", "origin/main")) stop("main is 
 write("manifest.json", { ...manifest, version: next });
 write("package.json", { ...read("package.json"), version: next });
 write("versions.json", { ...read("versions.json"), [next]: manifest.minAppVersion });
+const branch = `release-${next}`;
+run("switch", "-qc", branch);
 run("commit", "-qam", `Release ${next}`);
-run("push", "-q", "origin", "main");
-console.log(`${next} is on its way: gh run watch`);
+run("push", "-q", "-u", "origin", branch);
+run("switch", "-q", "main");
+const text = "Merging this publishes the release, once CI has built it on main.";
+const pr = ["pr", "create", "--head", branch, "--title", `Release ${next}`, "--body", text];
+console.log(execFileSync("gh", pr, { encoding: "utf8" }).trim());

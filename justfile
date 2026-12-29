@@ -82,7 +82,7 @@ check-engine:
 device:
     scripts/device.sh
 
-# Raise the version and push; CI publishes it: `just release patch`, `minor`, `major` or `1.2.3`
+# Open a pull request with a new version; merging it publishes: `just release patch`, `minor`, `major`, `1.2.3`
 [group('release')]
 release version: check
     node scripts/release.mjs {{ version }}

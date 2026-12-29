@@ -62,8 +62,8 @@ later. The first `just dev` builds the engine, which takes a few minutes; after 
 | release                                                       | `just release patch`                               |
 
 **CI** checks formatting, lint, types, unit tests, that the code bundles and that the patches apply. The engine is
-built only on `main`, and only when something it is made from changed. `just release` raises the version and pushes;
-once that commit has passed on `main`, CI publishes it as a GitHub release.
+built only on `main`, and only when something it is made from changed. `just release` opens a pull request
+with a new version; once that is merged and built, CI publishes it as a GitHub release.
 
 Where things are:
 
