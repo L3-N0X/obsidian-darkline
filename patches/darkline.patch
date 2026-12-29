@@ -1,7 +1,7 @@
-diff --git c/apps/desktop/src/app.rs i/apps/desktop/src/app.rs
+diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
 index 5905a54..fa3d44b 100644
---- c/apps/desktop/src/app.rs
-+++ i/apps/desktop/src/app.rs
+--- a/apps/desktop/src/app.rs
++++ b/apps/desktop/src/app.rs
 @@ -886,6 +886,16 @@ pub fn setup(s: &mut App, waker: Waker) {
  
  pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
@@ -19,10 +19,10 @@ index 5905a54..fa3d44b 100644
      s.flush_quit(tx);
      if std::mem::take(&mut s.reveal_tab)
          && let Some(t) = s.tabs.get(s.active)
-diff --git c/apps/desktop/src/chrome.rs i/apps/desktop/src/chrome.rs
+diff --git a/apps/desktop/src/chrome.rs b/apps/desktop/src/chrome.rs
 index 75eded5..913cf8e 100644
---- c/apps/desktop/src/chrome.rs
-+++ i/apps/desktop/src/chrome.rs
+--- a/apps/desktop/src/chrome.rs
++++ b/apps/desktop/src/chrome.rs
 @@ -62,6 +62,7 @@ pub fn kit(dark: bool) -> &'static Kit {
          // Checkbox labels read `std_text`, which the theme resolves to its legacy muted
          // `text-base` grey; use the app's `text_base` so labels are crisp.
@@ -67,10 +67,10 @@ index 75eded5..913cf8e 100644
              "width" => s.fit(Fit::Width),
              "page" => s.fit(Fit::Page),
              "synctex-inverse" => {
-diff --git c/apps/desktop/src/edit/autosave.rs i/apps/desktop/src/edit/autosave.rs
+diff --git a/apps/desktop/src/edit/autosave.rs b/apps/desktop/src/edit/autosave.rs
 index 4255642..ca38bb2 100644
---- c/apps/desktop/src/edit/autosave.rs
-+++ i/apps/desktop/src/edit/autosave.rs
+--- a/apps/desktop/src/edit/autosave.rs
++++ b/apps/desktop/src/edit/autosave.rs
 @@ -21,7 +21,12 @@ pub const SETTING: &str = "auto-save";
  pub const REST: f64 = 3.0;
  
@@ -94,10 +94,10 @@ index 4255642..ca38bb2 100644
          match () {
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
-diff --git c/apps/desktop/src/edit/markup.rs i/apps/desktop/src/edit/markup.rs
+diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
 index 0dd521a..8ee703d 100644
---- c/apps/desktop/src/edit/markup.rs
-+++ i/apps/desktop/src/edit/markup.rs
+--- a/apps/desktop/src/edit/markup.rs
++++ b/apps/desktop/src/edit/markup.rs
 @@ -804,6 +804,61 @@ fn mark_selection(s: &mut App, tool: Tool) {
      clear_selection(s);
  }
@@ -228,11 +228,11 @@ index 0dd521a..8ee703d 100644
          "copy" => super::text_box::copy(s, tx),
          "delete" => delete_picked(s),
          "fill-none" => pick_fill(s, None),
-diff --git c/apps/desktop/src/embed.rs i/apps/desktop/src/embed.rs
+diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
 new file mode 100644
 index 0000000..05f2ea0
 --- /dev/null
-+++ i/apps/desktop/src/embed.rs
++++ b/apps/desktop/src/embed.rs
 @@ -0,0 +1,109 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
@@ -343,10 +343,10 @@ index 0000000..05f2ea0
 +        ONCE.call_once(|| host_wake(wasm_bindgen::closure::Closure::<dyn Fn()>::new(crate::boot::wake).into_js_value()));
 +    }
 +}
-diff --git c/apps/desktop/src/files/memory.rs i/apps/desktop/src/files/memory.rs
+diff --git a/apps/desktop/src/files/memory.rs b/apps/desktop/src/files/memory.rs
 index 28ae45b..b0e1737 100644
---- c/apps/desktop/src/files/memory.rs
-+++ i/apps/desktop/src/files/memory.rs
+--- a/apps/desktop/src/files/memory.rs
++++ b/apps/desktop/src/files/memory.rs
 @@ -27,6 +27,8 @@ struct Held {
      files: HashMap<PathBuf, Arc<Vec<u8>>>,
      /// Where each file's saves go (Save As); a download otherwise.
@@ -384,10 +384,10 @@ index 28ae45b..b0e1737 100644
  }
  
  /// Whether an untitled document's first save goes somewhere without asking: Google Drive's New
-diff --git c/apps/desktop/src/lib.rs i/apps/desktop/src/lib.rs
+diff --git a/apps/desktop/src/lib.rs b/apps/desktop/src/lib.rs
 index 6d73ed9..ea94216 100644
---- c/apps/desktop/src/lib.rs
-+++ i/apps/desktop/src/lib.rs
+--- a/apps/desktop/src/lib.rs
++++ b/apps/desktop/src/lib.rs
 @@ -59,6 +59,7 @@ pub mod nav;
  // The offers' queue: the default PDF reader's, then Connect OpenCode's.
  #[cfg(feature = "fs")]
@@ -396,10 +396,10 @@ index 6d73ed9..ea94216 100644
  pub mod open_url;
  #[cfg(feature = "ocr-native")]
  pub mod ocr;
-diff --git c/apps/desktop/src/mobile_web.rs i/apps/desktop/src/mobile_web.rs
+diff --git a/apps/desktop/src/mobile_web.rs b/apps/desktop/src/mobile_web.rs
 index 01148de..3eb01be 100644
---- c/apps/desktop/src/mobile_web.rs
-+++ i/apps/desktop/src/mobile_web.rs
+--- a/apps/desktop/src/mobile_web.rs
++++ b/apps/desktop/src/mobile_web.rs
 @@ -257,6 +257,15 @@ fn init() -> Browser {
      crate::store::start();
      let mut reader = MobileView::new();
@@ -454,10 +454,10 @@ index 01148de..3eb01be 100644
      changed | s.poll(now, tx)
  }
  pub fn run() {
-diff --git c/apps/desktop/src/reading/view.rs i/apps/desktop/src/reading/view.rs
+diff --git a/apps/desktop/src/reading/view.rs b/apps/desktop/src/reading/view.rs
 index 7af2040..0ef1a98 100644
---- c/apps/desktop/src/reading/view.rs
-+++ i/apps/desktop/src/reading/view.rs
+--- a/apps/desktop/src/reading/view.rs
++++ b/apps/desktop/src/reading/view.rs
 @@ -716,7 +716,7 @@ fn flip(s: &mut App, key: &str) {
  /// Page | Text, the middle of the toolbar.
  /// Reading mode's icon: a page of text lines (Safari's Reader, SF Symbols' doc.plaintext), in
@@ -467,10 +467,10 @@ index 7af2040..0ef1a98 100644
  
  /// Reading mode's toolbar button, built as a tool's is (its size, padding, radius, words when
  /// the tools have theirs): on while reading, in an active tool's pressed fill.
-diff --git c/crates/mobile-view/src/editing.rs i/crates/mobile-view/src/editing.rs
+diff --git a/crates/mobile-view/src/editing.rs b/crates/mobile-view/src/editing.rs
 index a1e787a..a51f278 100644
---- c/crates/mobile-view/src/editing.rs
-+++ i/crates/mobile-view/src/editing.rs
+--- a/crates/mobile-view/src/editing.rs
++++ b/crates/mobile-view/src/editing.rs
 @@ -83,6 +83,27 @@ impl MobileView {
          self.error = None;
          Ok(bytes)
@@ -499,10 +499,10 @@ index a1e787a..a51f278 100644
      pub(super) fn send_pdf(&mut self, request: fn(String, Vec<u8>) -> Request) {
          match self.save_bytes() {
              Ok(bytes) => {
-diff --git c/crates/mobile-view/src/gesture.rs i/crates/mobile-view/src/gesture.rs
+diff --git a/crates/mobile-view/src/gesture.rs b/crates/mobile-view/src/gesture.rs
 index f5055d5..75a77d5 100644
---- c/crates/mobile-view/src/gesture.rs
-+++ i/crates/mobile-view/src/gesture.rs
+--- a/crates/mobile-view/src/gesture.rs
++++ b/crates/mobile-view/src/gesture.rs
 @@ -19,6 +19,19 @@ const FRICTION: f32 = 2.002_002_7;
  const SAMPLE_WINDOW: f64 = 0.096;
  const STOP: f32 = 18.;
@@ -592,11 +592,11 @@ index f5055d5..75a77d5 100644
          let g = &mut self.gesture;
          if matches!(g.mode, Mode::Pending) {
              if now - g.down >= HOLD && self.sign.pending.is_none() {
-diff --git c/crates/mobile-view/src/host_ink.rs i/crates/mobile-view/src/host_ink.rs
+diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
 new file mode 100644
 index 0000000..b434a89
 --- /dev/null
-+++ i/crates/mobile-view/src/host_ink.rs
++++ b/crates/mobile-view/src/host_ink.rs
 @@ -0,0 +1,156 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
@@ -754,11 +754,11 @@ index 0000000..b434a89
 +        self.apply(Op::DeleteAnnots { items })
 +    }
 +}
-diff --git c/crates/mobile-view/src/host_links.rs i/crates/mobile-view/src/host_links.rs
+diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs
 new file mode 100644
 index 0000000..79a1ab7
 --- /dev/null
-+++ i/crates/mobile-view/src/host_links.rs
++++ b/crates/mobile-view/src/host_links.rs
 @@ -0,0 +1,266 @@
 +//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
 +//! back from a link to the highlight. Used by this layout and the desktop's.
@@ -1026,10 +1026,10 @@ index 0000000..79a1ab7
 +        assert_eq!(passage(vec!["the trans-".into(), "former is".into(), "new".into()]), "the transformer is new");
 +    }
 +}
-diff --git c/crates/mobile-view/src/lib.rs i/crates/mobile-view/src/lib.rs
+diff --git a/crates/mobile-view/src/lib.rs b/crates/mobile-view/src/lib.rs
 index 2ada37e..9f841f8 100644
---- c/crates/mobile-view/src/lib.rs
-+++ i/crates/mobile-view/src/lib.rs
+--- a/crates/mobile-view/src/lib.rs
++++ b/crates/mobile-view/src/lib.rs
 @@ -4,6 +4,8 @@ mod editing;
  mod export;
  mod forms;
@@ -1108,10 +1108,10 @@ index 2ada37e..9f841f8 100644
                      self.chrome = !self.chrome;
                  }
              }
-diff --git c/crates/mobile-view/src/markup.rs i/crates/mobile-view/src/markup.rs
+diff --git a/crates/mobile-view/src/markup.rs b/crates/mobile-view/src/markup.rs
 index 82929a1..96452c6 100644
---- c/crates/mobile-view/src/markup.rs
-+++ i/crates/mobile-view/src/markup.rs
+--- a/crates/mobile-view/src/markup.rs
++++ b/crates/mobile-view/src/markup.rs
 @@ -39,9 +39,15 @@ impl Swatch {
  // texture set lands. Coordinates are page-local, so pinch and pan stay live.
  pub(super) enum Feedback {
@@ -1158,10 +1158,10 @@ index 82929a1..96452c6 100644
          }
          self.stroke.clear();
          Ok(())
-diff --git c/crates/mobile-view/src/ui.rs i/crates/mobile-view/src/ui.rs
+diff --git a/crates/mobile-view/src/ui.rs b/crates/mobile-view/src/ui.rs
 index b5154f7..824dacf 100644
---- c/crates/mobile-view/src/ui.rs
-+++ i/crates/mobile-view/src/ui.rs
+--- a/crates/mobile-view/src/ui.rs
++++ b/crates/mobile-view/src/ui.rs
 @@ -5,6 +5,8 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
  use std::marker::PhantomData;
  
@@ -1242,10 +1242,10 @@ index b5154f7..824dacf 100644
              }
              canvas = canvas.child(self.committed(page, i, z));
          }
-diff --git c/crates/mobile-view/src/ui/bars.rs i/crates/mobile-view/src/ui/bars.rs
+diff --git a/crates/mobile-view/src/ui/bars.rs b/crates/mobile-view/src/ui/bars.rs
 index bb3f897..9e135d1 100644
---- c/crates/mobile-view/src/ui/bars.rs
-+++ i/crates/mobile-view/src/ui/bars.rs
+--- a/crates/mobile-view/src/ui/bars.rs
++++ b/crates/mobile-view/src/ui/bars.rs
 @@ -8,19 +8,53 @@ pub(super) static PAGES: Icon = Icon {
  
  type DockAction = (&'static str, &'static Icon, fn(&mut MobileView));
@@ -1396,10 +1396,10 @@ index bb3f897..9e135d1 100644
          let labels = actions.iter().all(|(name, _, _)| {
              rune::text::measure(name, &[], k.ty.small, None).0.ceil() + 4. <= (dock_width - 8.) / actions.len() as f32
          });
-diff --git c/crates/mobile-view/src/ui/sheets.rs i/crates/mobile-view/src/ui/sheets.rs
+diff --git a/crates/mobile-view/src/ui/sheets.rs b/crates/mobile-view/src/ui/sheets.rs
 index 57d6d5a..d51bd64 100644
---- c/crates/mobile-view/src/ui/sheets.rs
-+++ i/crates/mobile-view/src/ui/sheets.rs
+--- a/crates/mobile-view/src/ui/sheets.rs
++++ b/crates/mobile-view/src/ui/sheets.rs
 @@ -15,7 +15,7 @@ static BOOKMARK: Icon = Icon {
      view: 16.,
      body: r#"<path d="M4 2h8v12L8 11l-4 3V2Z" stroke="currentColor" stroke-linejoin="round" fill="none"/>"#,
@@ -1437,10 +1437,10 @@ index 57d6d5a..d51bd64 100644
                  if !s.reading {
                      let current = match s.page_theme_override() {
                          None => t::page_appearance_use_default(),
-diff --git c/crates/ops/src/edit/annots.rs i/crates/ops/src/edit/annots.rs
+diff --git a/crates/ops/src/edit/annots.rs b/crates/ops/src/edit/annots.rs
 index b713e1d..396e389 100644
---- c/crates/ops/src/edit/annots.rs
-+++ i/crates/ops/src/edit/annots.rs
+--- a/crates/ops/src/edit/annots.rs
++++ b/crates/ops/src/edit/annots.rs
 @@ -2398,6 +2398,14 @@ pub fn refs(d: &EditDoc, page: usize) -> Vec<Ref> {
      d.page(page).map(|pr| annots(d, pr).1.into_iter().filter_map(|o| if let Obj::Ref(r) = o { Some(r) } else { None }).collect()).unwrap_or_default()
  }
@@ -1456,10 +1456,10 @@ index b713e1d..396e389 100644
  /// Whether `list` gives annotation `r`.
  pub fn listed(d: &EditDoc, r: Ref) -> bool {
      d.get_dict(r).is_some_and(|a| shown(d, &a).is_some())
-diff --git c/crates/view-core/src/icons.rs i/crates/view-core/src/icons.rs
+diff --git a/crates/view-core/src/icons.rs b/crates/view-core/src/icons.rs
 index f2c78f9..9fe2d00 100644
---- c/crates/view-core/src/icons.rs
-+++ i/crates/view-core/src/icons.rs
+--- a/crates/view-core/src/icons.rs
++++ b/crates/view-core/src/icons.rs
 @@ -3,6 +3,8 @@ use rune::Icon;
  pub static HIGHLIGHT: Icon = Icon { name: "markup-highlight", view: 16.0, body: r#"<path d="M9.5 2.5L13.5 6.5L8 12H4V8L9.5 2.5Z" stroke="currentColor" stroke-linejoin="round"/><path d="M2.5 14H13.5" stroke="currentColor" stroke-linecap="round"/>"# };
  pub static UNDERLINE: Icon = Icon { name: "markup-underline", view: 16.0, body: r#"<path d="M4.5 2.5V7.5C4.5 9.43 6.07 11 8 11C9.93 11 11.5 9.43 11.5 7.5V2.5M3 13.5H13" stroke="currentColor" stroke-linecap="round"/>"# };

@@ -14,7 +14,9 @@ changes() { # folder, revision, paths to leave out
   index=$(git -C "$folder" rev-parse --absolute-git-dir)/patches-index
   cp "$(git -C "$folder" rev-parse --absolute-git-dir)/index" "$index"
   GIT_INDEX_FILE=$index git -C "$folder" add -A
-  GIT_INDEX_FILE=$index git -C "$folder" diff --binary --cached "$from" -- . "$@"
+  # Spelled out, so that nobody's git settings change how the same patch is written.
+  GIT_INDEX_FILE=$index GIT_CONFIG_GLOBAL=/dev/null git -C "$folder" diff --cached --binary --no-color --no-ext-diff \
+    --no-renames --diff-algorithm=histogram --unified=3 "$from" -- . "$@"
   rm -f "$index"
 }
 tmp=$(mktemp -d)

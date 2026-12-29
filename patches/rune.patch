@@ -1,7 +1,7 @@
-diff --git c/crates/rune-render-core/src/pipelines.rs i/crates/rune-render-core/src/pipelines.rs
+diff --git a/crates/rune-render-core/src/pipelines.rs b/crates/rune-render-core/src/pipelines.rs
 index 097d418b..d4546e4a 100644
---- c/crates/rune-render-core/src/pipelines.rs
-+++ i/crates/rune-render-core/src/pipelines.rs
+--- a/crates/rune-render-core/src/pipelines.rs
++++ b/crates/rune-render-core/src/pipelines.rs
 @@ -291,7 +291,10 @@ impl Renderer {
          }
          let adapter_info = device.adapter_info();
