@@ -1,5 +1,8 @@
 import type { PenSettings, Shape } from "./pen-settings";
 
+/** Across the top, or a pill floating at a side of the page. */
+export type Toolbar = "bar" | "left" | "right";
+
 /** Everything the plugin keeps in its data.json. */
 export interface DarklineSettings {
   quality: string;
@@ -9,6 +12,8 @@ export interface DarklineSettings {
   darkline: string;
   /** The touch layout's buttons, in order. */
   buttons: string[];
+  /** Where tablets have them; phones always have bars. */
+  toolbar: Toolbar;
   pen: PenSettings;
 }
 
@@ -85,6 +90,8 @@ export interface Host {
   readonly pen: PenSettings;
   /** Ids of the touch layout's buttons, joined by commas. */
   buttons: string;
+  /** Where they are. */
+  toolbar: Toolbar;
   /** What Darkline is asked to do next: verb, page, id and rect, joined by tabs. */
   asks: string[];
   /** Work for the touch layout's toolbox (`Job` in host_tools.rs), as JSON, with the files it needs. */

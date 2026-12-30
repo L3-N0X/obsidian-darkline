@@ -1,12 +1,21 @@
 import FRAME from "engine:frame";
-import { FileView, Notice, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { FileView, Notice, Platform, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { engine, type Files } from "./engine";
 import { goal } from "./links";
 import type DarklinePlugin from "./main";
 import { PenBar } from "./pen-bar";
 import { PIXELS } from "./quality";
 import { type Job, ToolsModal } from "./tools";
-import { type Host, type JobFile, type Mark, type Place, type SaveOptions, type Told, Why } from "./types";
+import {
+  type Host,
+  type JobFile,
+  type Mark,
+  type Place,
+  type SaveOptions,
+  type Told,
+  type Toolbar,
+  Why,
+} from "./types";
 
 export const VIEW = "darkline";
 export const KEPT = "reader-app:/:settings:v1"; // Darkline's own settings, as TOML
@@ -119,6 +128,7 @@ export class DarklineView extends FileView {
       name: file.name,
       pen: settings.pen,
       buttons: settings.buttons.join(),
+      toolbar: this.place(),
       asks: this.goal ? [ask("go", this.goal)] : [],
       jobs: [],
       mtime: file.stat.mtime,
@@ -291,8 +301,8 @@ export class DarklineView extends FileView {
     else this.goal = place;
   }
 
-  /** Asks Darkline for something: `go` to a highlight, `delete` it, or `bar`, the buttons to show. */
-  private send(verb: "go" | "delete" | "bar", place: Place) {
+  /** Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, or `side`, where. */
+  private send(verb: "go" | "delete" | "bar" | "side", place: Place) {
     if (!this.host) return;
     this.host.asks.push(ask(verb, place));
     if (verb === "delete") this.host.touched = performance.now();
@@ -304,6 +314,12 @@ export class DarklineView extends FileView {
     if (!this.host) return;
     this.host.buttons = this.plugin.settings.buttons.join();
     this.send("bar", { page: 0, id: this.host.buttons });
+    this.host.toolbar = this.place();
+    this.send("side", { page: 0, id: this.host.toolbar });
+  }
+
+  private place(): Toolbar {
+    return Platform.isPhone ? "bar" : this.plugin.settings.toolbar;
   }
 
   // The toolbox and the pen speak with Darkline here, in the touch layout only.

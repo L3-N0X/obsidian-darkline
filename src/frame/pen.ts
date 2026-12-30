@@ -42,8 +42,9 @@ const SHAPE: Record<Shape, number> = { line: 6, arrow: 7, rect: 8, ellipse: 9 };
 
 const H = globalThis.__DL_HOST,
   REST = 2500,
-  LONGEST = 20000,
-  HEADER = 64;
+  LONGEST = 20000;
+/** What Darkline's toolbar covers: x, y, width and height. The pen presses its buttons there. */
+let bars = [0, 0, 0, 0];
 const view = { on: false, undo: false, redo: false };
 let pending: Stroke[] = [],
   undone: Stroke[] = [],
@@ -191,8 +192,10 @@ function repaint() {
   g.clearRect(0, 0, cv.width, cv.height);
   g.save();
   g.beginPath();
-  g.rect(0, HEADER * dpr, cv.width, cv.height);
-  g.clip(); // not over the top bar
+  g.rect(0, 0, cv.width, cv.height);
+  const [x, y, w, h] = bars.map((v) => v * dpr);
+  g.roundRect(x, y, w, h, w < h ? w / 2 : 0);
+  g.clip("evenodd"); // not over the toolbar
   for (const s of [...sent, ...pending]) draw(s);
   if (cur && !cur.erase) draw(cur);
   g.restore();
@@ -290,6 +293,7 @@ H.inkView = (v) => {
   const on = v[0] === 1;
   if (on) canvas();
   if (view.on && !on) flush();
+  bars = Array.from(v).slice(3, 7);
   Object.assign(view, { on, undo: v[1] === 1, redo: v[2] === 1 });
   tell();
 };
@@ -403,6 +407,10 @@ const button = (e: PointerEvent) =>
     const r = b.getBoundingClientRect();
     return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   });
+const covered = (e: PointerEvent) => {
+  const [x, y, w, h] = bars;
+  return e.clientX >= x && e.clientX < x + w && e.clientY >= y && e.clientY < y + h;
+};
 /** Where the finger that draws came down: with a second one it was the start of a pinch. */
 let first: PointerEvent | null = null;
 function pinch() {
@@ -423,7 +431,7 @@ on("pointerdown", (e) => {
   }
   if (!view.on || (type !== "pen" && (e.button !== 0 || button(e)))) return;
   if (cur) return;
-  if (e.clientY < HEADER) {
+  if (covered(e)) {
     flush();
     return;
   }

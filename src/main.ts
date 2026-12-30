@@ -1,5 +1,5 @@
 import { Plugin } from "obsidian";
-import { buttons } from "./buttons";
+import { buttons, toolbar } from "./buttons";
 import { reloadOnBuild } from "./dev-reload";
 import { Links } from "./links";
 import { penSettings } from "./pen-settings";
@@ -19,6 +19,7 @@ export default class DarklinePlugin extends Plugin {
       darkline: "",
       ...saved,
       buttons: buttons(saved.buttons),
+      toolbar: toolbar(saved.toolbar),
       pen: penSettings(saved.pen),
     };
     this.links = new Links(this);
