@@ -77,6 +77,7 @@ const open = async (name) => {
   await run(`(async () => {
     window.__dlLog = [];
     await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(${JSON.stringify(name)}));
+    while (!${VIEW}.host) await new Promise((r) => setTimeout(r, 10)); // the first PDF waits for the engine
     const { host } = ${VIEW};
     const { told } = host;
     window.__told = [];

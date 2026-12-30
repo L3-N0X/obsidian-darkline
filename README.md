@@ -261,10 +261,10 @@ with a new version; once that is merged and built, CI publishes it as a GitHub r
 
 Where things are:
 
-- `src/`: the plugin. `main.ts` starts it, `view.ts` is an open PDF, `types.ts` says what it shares with the PDF's
-  frame. `pen-bar.ts` and `color.ts` are the pen menu, `links.ts` highlights and notes, `buttons.ts` the toolbar
-  settings. `src/frame/` runs inside the frame: `host.ts` stands in for the network and the file system, `pen.ts`
-  draws ink as it is written.
+- `src/`: the plugin. `main.ts` starts it, `view.ts` is an open PDF, `leaving.ts` lets a closed one save its last
+  edit, `types.ts` says what it shares with the PDF's frame. `pen-bar.ts` and `color.ts` are the pen menu,
+  `links.ts` highlights and notes, `buttons.ts` the toolbar settings. `src/frame/` runs inside the frame: `host.ts`
+  stands in for the network and the file system, `pen.ts` draws ink as it is written.
 - `web-static/`: the files of Darkline's web release that need no build.
 - `patches/`: our changes to Darkline and to its UI framework Rune, at the versions in `scripts/versions.sh`. Their
   clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.

@@ -1,6 +1,7 @@
 import FRAME from "engine:frame";
 import { FileView, Notice, Platform, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { engine, type Files } from "./engine";
+import { canPark, leave, settled } from "./leaving";
 import { goal } from "./links";
 import type DarklinePlugin from "./main";
 import { PenBar } from "./pen-bar";
@@ -30,6 +31,8 @@ export class DarklineView extends FileView {
   bar: PenBar | null = null;
   frame: HTMLIFrameElement | null = null;
   private urls: string[] = [];
+  /** Counts what was opened and closed: an opening that took longer than its file stayed is dropped. */
+  private turn = 0;
   /** New files there is nothing said about yet. */
   private wrote: string[] = [];
   private telling = 0;
@@ -54,22 +57,36 @@ export class DarklineView extends FileView {
     return extension === "pdf";
   }
 
+  // Not waited for: while a view loads, Obsidian ignores every click on another file.
   async onLoadFile(file: TFile) {
+    void this.show(file);
+  }
+
+  private async show(file: TFile) {
+    const turn = ++this.turn;
+    try {
+      const kit = await engine(this.plugin);
+      if (turn === this.turn) this.build(file, kit);
+    } catch (e) {
+      if (turn !== this.turn) return;
+      console.error(e);
+      this.clear();
+      this.contentEl.createEl("p", { text: `Darkline could not start: ${(e as Error).message}` });
+    }
+  }
+
+  /** Empties the view, but for a frame that could not be taken out of it and still saves. */
+  private clear() {
+    for (const el of [...this.contentEl.children]) if (!(el as HTMLElement).inert) el.remove();
+  }
+
+  // Not `open`: Obsidian has a method of that name, which its types leave out.
+  private build(file: TFile, kit: Files) {
     const start = performance.now();
     const log = (ev: string, m?: unknown) =>
       void (window.__dlLog ??= []).push({ ev, m, ms: Math.round(performance.now() - start) });
-    this.release();
-    let kit: Files;
-    try {
-      kit = await engine(this.plugin);
-    } catch (e) {
-      this.contentEl.empty();
-      this.contentEl.createEl("p", { text: `Darkline could not start: ${(e as Error).message}` });
-      return;
-    }
-    if (this.file !== file) return;
     log("engine");
-    this.contentEl.empty();
+    this.clear();
     this.contentEl.addClass("dl-view");
     const frame = this.contentEl.createEl("iframe", { cls: "dl-frame" });
     this.frame = frame;
@@ -83,7 +100,7 @@ export class DarklineView extends FileView {
     );
     const host = this.connect(file, kit, log);
     this.host = host;
-    window.__dlHost = host;
+    frame.__dlHost = host;
     this.toolbar(host);
     log("bottom", host.bottom);
 
@@ -93,7 +110,7 @@ export class DarklineView extends FileView {
       .decode(part(kit, "index.html"))
       .replace(
         '<meta charset="utf-8">',
-        `<meta charset="utf-8"><script>globalThis.__DL_HOST=parent.__dlHost;</script>${script}${app}`,
+        `<meta charset="utf-8"><script>globalThis.__DL_HOST=frameElement.__dlHost;</script>${script}${app}`,
       );
     log("srcdoc");
     frame.addEventListener("load", () => {
@@ -136,7 +153,13 @@ export class DarklineView extends FileView {
       saved: 0,
       log,
       read: async (path) => part(kit, path),
-      pdf: () => this.app.vault.readBinary(file),
+      pdf: async () => {
+        // Closed only a moment ago, it may still be about to change.
+        await settled(file);
+        if (!host.opened) host.mtime = file.stat.mtime;
+        host.opened = true;
+        return this.app.vault.readBinary(file);
+      },
       worker: (path) => {
         const name = path.startsWith("sign") ? "sign" : "ocr";
         return (workers[name] ??= this.worker(kit, name));
@@ -147,8 +170,8 @@ export class DarklineView extends FileView {
           .then(() => this.write(file, host, bytes))),
       saveAs: (options, bytes) => this.writeNew(file, options, bytes),
       press: () => this.pressed(),
-      penState: (state) => this.bar?.state(state),
-      penPick: (tool, color, width) => this.bar?.take(tool, color, width),
+      penState: (state) => this.host === host && this.bar?.state(state),
+      penPick: (tool, color, width) => this.host === host && this.bar?.take(tool, color, width),
       mark: (mark) => this.marked(file, host, mark),
       told: (told) => this.told(file, host, told),
     };
@@ -179,31 +202,42 @@ export class DarklineView extends FileView {
     return nav?.height ? Math.max(0, Math.round(innerHeight - nav.top)) : 0;
   }
 
-  private release() {
-    for (const url of this.urls) URL.revokeObjectURL(url);
-    this.urls = [];
-  }
-
   async reopen() {
     const { file } = this;
     if (!file) return;
-    await this.onUnloadFile();
-    await this.onLoadFile(file);
+    void this.leave();
+    await this.show(file);
   }
 
-  // Darkline hands over an edit 1 s after it rests: give a fresh one time to arrive before the frame goes.
   async onUnloadFile() {
-    const h = this.host;
-    if (!h) return;
+    this.turn++;
+    this.goal = null;
+    void this.leave();
+  }
+
+  // Obsidian takes the view off the page first, and the frame would be gone with its last edit.
+  async close() {
+    const left = this.leave();
+    if (!canPark()) await left;
+    await super.close();
+  }
+
+  /** Ends with the PDF that is open; `save` gives its last edit time to arrive. */
+  private async leave(save = true) {
+    const { host, frame, urls, file } = this;
     this.host = null;
-    h.flush?.();
-    const start = performance.now();
-    while (h.saved < h.touched && performance.now() - Math.max(start, h.touched) < 2500)
-      await new Promise((r) => window.setTimeout(r, 50));
-    await h.last?.catch(() => {});
+    this.frame = null;
+    this.urls = [];
     this.bar?.remove();
     this.bar = null;
-    this.release();
+    this.working?.hide();
+    this.working = null;
+    const gone = () => {
+      frame?.remove();
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+    if (save && host && frame?.isConnected && file) await leave(file, host, frame, gone);
+    else gone();
   }
 
   private async write(file: TFile, host: Host, bytes: ArrayBuffer) {
@@ -257,12 +291,12 @@ export class DarklineView extends FileView {
 
   private async changed(f: TAbstractFile) {
     const h = this.host;
-    if (!h || !(f instanceof TFile) || f !== this.file || h.writing || f.stat.mtime === h.mtime) return;
+    if (!h?.opened || !(f instanceof TFile) || f !== this.file || h.writing || f.stat.mtime === h.mtime)
+      return;
     if ((h.saved >= h.touched || performance.now() - h.touched > 4000) && !h.unsaved?.()) {
       h.log("reload");
-      this.host = null;
-      this.bar?.remove();
-      await this.onLoadFile(f);
+      void this.leave(false);
+      await this.show(f);
       return;
     }
     // Perhaps only a tap: look again once an edit would have been saved.

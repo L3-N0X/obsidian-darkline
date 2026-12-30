@@ -2,6 +2,8 @@ import type { SaveOptions } from "../types";
 
 const H = globalThis.__DL_HOST,
   BASE = (globalThis.__DL_BASE = H.base);
+// Moved to another place in the window, a frame loads anew: what the last page in it left is dead.
+H.wake = H.halt = H.place = undefined;
 // First, before the pen keeps it. A tap that closes one of Obsidian's menus does nothing else; the pen writes on.
 const spent = new Set<number>();
 for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const)
@@ -86,14 +88,24 @@ Object.defineProperty(globalThis, "launchQueue", {
   },
 });
 // Edits are saved as they rest, and a prompt to stay would keep Obsidian's own window from closing.
+let asking = false;
 addEventListener(
   "beforeunload",
   (e) => {
+    if (asking) return;
     H.flush?.();
     e.stopImmediatePropagation();
   },
   { capture: true },
 );
+// The prompt tells whether there is something to save, though.
+H.dirty = () => {
+  const leave = new Event("beforeunload", { cancelable: true });
+  asking = true;
+  dispatchEvent(leave);
+  asking = false;
+  return leave.defaultPrevented;
+};
 if (H.bottom) {
   const s = document.createElement("style");
   s.id = "__inset";
