@@ -106,7 +106,7 @@ const pen = { id: null as number | null, last: -1e9 },
   live = new Map<number, PointerEvent>(),
   held = new Set<number>(),
   PALM = 400;
-const fake = (type: string, e: PointerEvent, over?: PointerEventInit) => {
+export const fake = (type: string, e: PointerEvent, over?: PointerEventInit) => {
   const n = new PointerEvent(type, {
     bubbles: true,
     cancelable: true,

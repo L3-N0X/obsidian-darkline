@@ -1,4 +1,7 @@
-import type { PenSettings } from "./pen-settings";
+import type { PenSettings, Shape } from "./pen-settings";
+
+/** Across the top, or a pill floating at a side of the page. */
+export type Toolbar = "bar" | "left" | "right";
 
 /** Everything the plugin keeps in its data.json. */
 export interface DarklineSettings {
@@ -9,6 +12,8 @@ export interface DarklineSettings {
   darkline: string;
   /** The touch layout's buttons, in order. */
   buttons: string[];
+  /** Where tablets have them; phones always have bars. */
+  toolbar: Toolbar;
   pen: PenSettings;
 }
 
@@ -37,6 +42,32 @@ export interface PenState {
   redo: boolean;
 }
 
+/** The open PDF, for the toolbox's dialogs. */
+export interface Facts {
+  /** From 0. */
+  page: number;
+  pages: number;
+  /** Width and height of the page shown, in points. */
+  size: [number, number];
+  bookmarks: number;
+  title: string | null;
+  author: string | null;
+  subject: string | null;
+  keywords: string | null;
+}
+/** What Darkline says of tools: one of these at a time. */
+export interface Told {
+  tools?: Facts;
+  /** A shape, or `shape` for the one used last. */
+  pen?: Shape | "shape";
+  done?: string;
+  failed?: string;
+}
+export interface JobFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
 export interface SaveOptions {
   suggestedName?: string;
   /** Set once written: where the file went. */
@@ -59,8 +90,12 @@ export interface Host {
   readonly pen: PenSettings;
   /** Ids of the touch layout's buttons, joined by commas. */
   buttons: string;
+  /** Where they are. */
+  toolbar: Toolbar;
   /** What Darkline is asked to do next: verb, page, id and rect, joined by tabs. */
   asks: string[];
+  /** Work for the touch layout's toolbox (`Job` in host_tools.rs), as JSON, with the files it needs. */
+  jobs: { job: string; files: JobFile[] }[];
   log(event: string, detail?: unknown): void;
   read(path: string): Promise<Uint8Array<ArrayBuffer>>;
   pdf(): Promise<ArrayBuffer>;
@@ -71,6 +106,7 @@ export interface Host {
   press(): boolean;
   penState(state: PenState): void;
   mark(mark: Mark): void;
+  told(told: Told): void;
 
   // The plugin's own book-keeping. Times are the main window's performance.now().
   last?: Promise<void>;

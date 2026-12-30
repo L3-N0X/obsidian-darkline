@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
-index 5905a54..fa3d44b 100644
+index 5905a54..393cf58 100644
 --- a/apps/desktop/src/app.rs
 +++ b/apps/desktop/src/app.rs
 @@ -886,6 +886,16 @@ pub fn setup(s: &mut App, waker: Waker) {
@@ -8,7 +8,7 @@ index 5905a54..fa3d44b 100644
      let mut changed = false;
 +    if crate::embed::on() {
 +        crate::embed::wakes();
-+        if s.tab().is_some_and(|t| t.doc.is_some() && !t.view.layout.is_empty())
++        while s.tab().is_some_and(|t| t.doc.is_some() && !t.view.layout.is_empty())
 +            && let Some(ask) = crate::embed::take_ask()
 +        {
 +            crate::edit::markup::host_ask(s, &ask);
@@ -20,7 +20,7 @@ index 5905a54..fa3d44b 100644
      if std::mem::take(&mut s.reveal_tab)
          && let Some(t) = s.tabs.get(s.active)
 diff --git a/apps/desktop/src/chrome.rs b/apps/desktop/src/chrome.rs
-index 75eded5..913cf8e 100644
+index 75eded5..6cc6f6c 100644
 --- a/apps/desktop/src/chrome.rs
 +++ b/apps/desktop/src/chrome.rs
 @@ -62,6 +62,7 @@ pub fn kit(dark: bool) -> &'static Kit {
@@ -41,7 +41,58 @@ index 75eded5..913cf8e 100644
      TITLEBAR_H / crate::app::sanitize_text_scale(text_scale).min(1.0)
  }
  const TOP_ROW_PAD: f32 = 8.0;
-@@ -391,6 +395,9 @@ fn tab_bar_metrics(insets: rune::ChromeInsets, text_scale: f32) -> (f32, f32, f3
+@@ -173,6 +177,10 @@ pub const STRIP: &str = "tabs-strip";
+ /// The shell's inset around the frame: under the band and at its sides and foot (OpenCode's
+ /// `--shell-top-inset`).
+ pub(crate) const INSET: f32 = 8.0;
++/// The room kept around the frame: none inside a host page, whose view is the frame.
++pub(crate) fn inset() -> f32 {
++    if crate::embed::on() { 0.0 } else { INSET }
++}
+ /// The toolbar at the frame's top, its hairline included (default and with Large icons).
+ pub(crate) const TOOLBAR_H: f32 = 40.0;
+ pub(crate) const TOOLBAR_H_LARGE: f32 = 56.0;
+@@ -201,7 +209,7 @@ pub fn clamp_sidebar_w(w: f32) -> f32 {
+ /// of `right_w` (0 when closed), so a wide saved width never crushes the frame on a narrow or
+ /// zoomed window.
+ pub fn sidebar_max_w(window_w: f32, right_w: f32) -> f32 {
+-    let trail = if right_w > 0.0 { right_w } else { INSET };
++    let trail = if right_w > 0.0 { right_w } else { inset() };
+     let room = (window_w - trail).max(0.0);
+     let limit = (room - SIDEBAR_MIN_FRAME_W).min(SIDEBAR_MAX_W);
+     if limit >= SIDEBAR_MIN_W {
+@@ -220,6 +228,9 @@ pub fn sidebar_w_in(preferred: f32, window_w: f32, right_w: f32) -> f32 {
+ }
+ /// The frame's corners (OpenCode's session frame).
+ const FRAME_RADIUS: f32 = 10.0;
++fn frame_radius() -> f32 {
++    if crate::embed::on() { 0.0 } else { FRAME_RADIUS }
++}
+ /// Tabular figures, so a page number or a zoom that changes keeps its width.
+ pub const TNUM: &str = "'tnum' 1";
+ /// The empty state's title (Deadbolt's card title).
+@@ -240,9 +251,9 @@ pub fn viewport_in_scaled(window: (f32, f32), sidebar: bool, row: bool, large_ic
+ 
+ /// Like `viewport_in_scaled`, for an already-clamped left sidebar width (`None` when closed).
+ pub fn viewport_in_with(window: (f32, f32), sidebar_w: Option<f32>, row: bool, large_icons: bool, text_scale: f32) -> [f32; 2] {
+-    let side = sidebar_w.map_or(2.0 * INSET, |w| w + INSET);
++    let side = sidebar_w.map_or(2.0 * inset(), |w| w + inset());
+     let row = if row { ROW_H } else { 0.0 };
+-    [window.0 - side, window.1 - titlebar_h(text_scale) - INSET - toolbar_h(large_icons) - row - INSET]
++    [window.0 - side, window.1 - titlebar_h(text_scale) - inset() - toolbar_h(large_icons) - row - inset()]
+ }
+ 
+ /// The viewport's layout report arrives a frame after a window resize. The ordinary
+@@ -264,7 +275,7 @@ fn canvas_for(s: &App, window: (f32, f32), sidebar: bool, right_width: f32, col_
+     }
+     let side = sidebar.then(|| sidebar_w_in(s.sidebar_w, window.0, right_width));
+     let mut canvas = viewport_in_with(window, side, false, s.large_icons, s.observed_text_scale.get());
+-    canvas[0] -= (right_width - INSET).max(0.0);
++    canvas[0] -= (right_width - inset()).max(0.0);
+     canvas[1] -= crate::edit::markups_list::effective_height(s, col_h);
+     if (canvas[0] - s.canvas[0]).abs() <= 0.5 && (canvas[1] - s.canvas[1]).abs() <= 0.5 {
+         return None;
+@@ -391,6 +402,9 @@ fn tab_bar_metrics(insets: rune::ChromeInsets, text_scale: f32) -> (f32, f32, f3
  }
  
  pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32>) -> El {
@@ -51,7 +102,7 @@ index 75eded5..913cf8e 100644
      let c = &k.c;
      let (bar_h, row_pad, leading_pad, top_inset) = tab_bar_metrics(insets, s.observed_text_scale.get());
      let horizontal_tabs = !s.tab_layout.vertical;
-@@ -1597,6 +1604,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
+@@ -1597,6 +1611,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
      let mut rows = Rows::new().item_if(link.is_some(), Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT));
      if selected {
          let color = s.edit.mk.color;
@@ -59,7 +110,7 @@ index 75eded5..913cf8e 100644
          for group in SELECTION {
              rows = rows.group();
              for id in group {
-@@ -1676,6 +1684,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
+@@ -1676,6 +1691,7 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize,
              }
              "paste-image" => crate::edit::picture::paste_at(s, edit_at, tx),
              "take-snapshot" => crate::snapshot::open(s),
@@ -67,6 +118,68 @@ index 75eded5..913cf8e 100644
              "width" => s.fit(Fit::Width),
              "page" => s.fit(Fit::Page),
              "synctex-inverse" => {
+@@ -2666,7 +2682,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, notes: bool, col_h: f32, content:
+         .w_full()
+         .grow(1.0)
+         .min_h(0.0)
+-        .clip_rounded(FRAME_RADIUS)
++        .clip_rounded(frame_radius())
+         // With no tab, or one that couldn't open (or is locked), there's nothing for the toolbar
+         // to say.
+         .children(s.tab().is_some_and(|t| t.error.is_none()).then(|| toolbar(s, k)))
+@@ -2700,13 +2716,21 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, notes: bool, col_h: f32, content:
+         .grow(1.0)
+         .h_full()
+         .min_w(0.0)
+-        .ml(if sidebar { 0.0 } else { INSET })
+-        .mr(if notes { 0.0 } else { INSET })
+-        .radius(FRAME_RADIUS)
++        .ml(if sidebar { 0.0 } else { inset() })
++        .mr(if notes { 0.0 } else { inset() })
++        .radius(frame_radius())
+         .fill(c.bg_base)
+         .child(inside)
+         // Over the contents, which would paint over a border of the frame's own.
+-        .children((s.drop_hover || s.document_focused).then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
++        .children((s.drop_hover || s.document_focused).then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(frame_radius()).border(2.0, c.border_focus)));
++    if crate::embed::on() {
++        // Flush with the host's view: a hairline where a column stands beside it, no shadow.
++        let line = |start: bool| {
++            let line = el().key(if start { "frame-start" } else { "frame-end" }).w(1.0).fill(c.border_muted);
++            if start { line.pin(Some(0.0), Some(0.0), None, Some(0.0)) } else { line.pin(None, Some(0.0), Some(0.0), Some(0.0)) }
++        };
++        return f.children(sidebar.then(|| line(true))).children(notes.then(|| line(false)));
++    }
+     k.elevate(f, &k.elevation.raised)
+ }
+ 
+@@ -2723,9 +2747,9 @@ pub fn body(s: &App, k: &Kit, dark: bool, window: (f32, f32), body_y: f32, conte
+         // A narrow frame cannot give up another column and still fit its toolbar.
+         let side = open.then(|| sidebar_w_in(s.sidebar_w, window.0, 0.0));
+         let available = viewport_in_with(window, side, false, s.large_icons, 1.0)[0];
+-        let w = 356.0_f32.min((window.0 - INSET * 2.0).max(0.0));
++        let w = 356.0_f32.min((window.0 - inset() * 2.0).max(0.0));
+         if available - w < 460.0 {
+-            let sheet = col().pin(None, Some(INSET), Some(INSET), Some(INSET)).w(w).fill(k.c.layer_01).radius(FRAME_RADIUS).child(panel);
++            let sheet = col().pin(None, Some(inset()), Some(inset()), Some(inset())).w(w).fill(k.c.layer_01).radius(frame_radius()).child(panel);
+             (Some(k.elevate(sheet, &k.elevation.overlay)), 0.0)
+         } else {
+             (Some(panel.w(w)), w)
+@@ -2737,12 +2761,12 @@ pub fn body(s: &App, k: &Kit, dark: bool, window: (f32, f32), body_y: f32, conte
+     let side = sidebar_at(s, k, dark, side_w);
+     let shown = side.is_some();
+     let right = width > 0.0;
+-    let col_h = (window.1 - body_y - INSET * 2.0 - toolbar_h(s.large_icons)).max(0.0);
++    let col_h = (window.1 - body_y - inset() * 2.0 - toolbar_h(s.large_icons)).max(0.0);
+     let resize = resize(s, window, shown, width, col_h);
+     let edges = crate::viewer::edge_bars(s, window, body_y, right, shown.then_some(side_w));
+     let grip = shown.then(|| sidebar_grip(side_w, window, width, col_h));
+     // Place the grip above the sidebar and frame, yet below a floating signatures overlay sheet.
+-    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, right, col_h, content)).children(grip).children(notes).children(edges).children(resize);
++    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(inset()).pb(inset()).instant_changes().children(side).child(frame(s, k, shown, right, col_h, content)).children(grip).children(notes).children(edges).children(resize);
+     // Under Settings: Tab doesn't walk into the toolbar and pages it covers.
+     if s.settings.open { body.inert() } else { body }
+ }
 diff --git a/apps/desktop/src/edit/autosave.rs b/apps/desktop/src/edit/autosave.rs
 index 4255642..ca38bb2 100644
 --- a/apps/desktop/src/edit/autosave.rs
@@ -95,7 +208,7 @@ index 4255642..ca38bb2 100644
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
 diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
-index 0dd521a..8ee703d 100644
+index 0dd521a..4c72d13 100644
 --- a/apps/desktop/src/edit/markup.rs
 +++ b/apps/desktop/src/edit/markup.rs
 @@ -804,6 +804,61 @@ fn mark_selection(s: &mut App, tool: Tool) {
@@ -136,7 +249,7 @@ index 0dd521a..8ee703d 100644
 +
 +/// What the host asks of a highlight: shown and picked, or deleted.
 +pub fn host_ask(s: &mut App, ask: &reader_mobile_view::host_links::Ask) {
-+    if ask.verb == "bar" {
++    if matches!(ask.verb.as_str(), "bar" | "side") {
 +        return; // the other layout's; this one has Customize toolbar…
 +    }
 +    let found = super::editor(s).and_then(|ed| ask.find(&ed.doc)).map(|(p, a)| (p, a.annot, a.rect));
@@ -230,10 +343,10 @@ index 0dd521a..8ee703d 100644
          "fill-none" => pick_fill(s, None),
 diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
 new file mode 100644
-index 0000000..05f2ea0
+index 0000000..9806707
 --- /dev/null
 +++ b/apps/desktop/src/embed.rs
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,145 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
 +use rune_kit::Kit;
@@ -280,6 +393,8 @@ index 0000000..05f2ea0
 +export function inkView(v) { globalThis.__DL_HOST?.inkView?.(v); }
 +export function hostSave(b) { globalThis.__DL_HOST?.save(b.slice().buffer); }
 +export function hostAsk() { return globalThis.__DL_HOST?.asks?.shift() ?? ""; }
++export function hostJob() { return globalThis.__DL_HOST?.jobs?.shift(); }
++export function hostTold(told) { globalThis.__DL_HOST?.told?.(JSON.parse(told)); }
 +export function hostMark(why, page, id, at, text, color) { globalThis.__DL_HOST?.mark?.({ why, page, id, rect: at.slice(0, 4), at: at.slice(4), text, color }); }
 +export function hostWake(wake) { if (globalThis.__DL_HOST) globalThis.__DL_HOST.wake ??= wake; }
 +export function inkWaker(wake, place, halt) { if (globalThis.__DL_HOST) Object.assign(globalThis.__DL_HOST, { wake, place, halt }); }
@@ -292,11 +407,16 @@ index 0000000..05f2ea0
 +    fn host_save(bytes: &[u8]);
 +    #[wasm_bindgen(js_name = hostAsk)]
 +    fn host_ask() -> String;
++    /// `{ job, files: [{ name, bytes }] }`, or nothing.
++    #[wasm_bindgen(js_name = hostJob)]
++    fn host_job() -> wasm_bindgen::JsValue;
++    #[wasm_bindgen(js_name = hostTold)]
++    fn host_told(told: &str);
 +    #[wasm_bindgen(js_name = hostMark)]
 +    fn host_mark(why: u8, page: u32, id: &str, at: &[f64], text: &str, color: &str);
 +    #[wasm_bindgen(js_name = hostWake)]
 +    fn host_wake(wake: wasm_bindgen::JsValue);
-+    /// Whether the pen is out (`MobileView::ink_view`).
++    /// Whether the pen is out, and where the bars are (`MobileView::ink_view`).
 +    #[wasm_bindgen(js_name = inkView)]
 +    pub fn ink_view(view: &[f64]);
 +    /// How the host has its queue read now: nothing else runs a poll while the app is idle.
@@ -313,10 +433,39 @@ index 0000000..05f2ea0
 +#[cfg(not(target_arch = "wasm32"))]
 +pub fn take_ask() -> Option<reader_mobile_view::host_links::Ask> { None }
 +
++/// What the host's toolbox has to do next (`MobileView::host_job`), with the files it needs.
++#[cfg(target_arch = "wasm32")]
++pub fn take_job() -> Option<(String, Vec<(String, Vec<u8>)>)> {
++    let next = host_job();
++    let get = |of: &wasm_bindgen::JsValue, name: &str| js_sys::Reflect::get(of, &name.into()).ok();
++    let job = get(&next, "job")?.as_string()?;
++    let files = js_sys::Array::from(&get(&next, "files")?);
++    let files = files.iter().filter_map(|f| Some((get(&f, "name")?.as_string()?, js_sys::Uint8Array::new(&get(&f, "bytes")?).to_vec())));
++    Some((job, files.collect()))
++}
++#[cfg(not(target_arch = "wasm32"))]
++pub fn take_job() -> Option<(String, Vec<(String, Vec<u8>)>)> { None }
++
++/// Hands the host what its toolbox and its pen are told (`host_tools::take`).
++pub fn tell_tools() {
++    for _told in reader_mobile_view::host_tools::take() {
++        #[cfg(target_arch = "wasm32")]
++        host_told(&_told);
++    }
++}
++
 +/// `__DL_HOST.buttons`: the touch layout's buttons, by name, parted by commas.
 +pub fn buttons() -> Option<Vec<String>> {
 +    #[cfg(target_arch = "wasm32")]
 +    return Some(js_sys::Reflect::get(&host()?, &"buttons".into()).ok()?.as_string()?.split(',').map(str::to_owned).collect());
++    #[cfg(not(target_arch = "wasm32"))]
++    None
++}
++
++/// `__DL_HOST.toolbar`: the side the touch layout's buttons float at, if any.
++pub fn side() -> Option<reader_mobile_view::Side> {
++    #[cfg(target_arch = "wasm32")]
++    return reader_mobile_view::Side::parse(&js_sys::Reflect::get(&host()?, &"toolbar".into()).ok()?.as_string()?);
 +    #[cfg(not(target_arch = "wasm32"))]
 +    None
 +}
@@ -397,15 +546,24 @@ index 6d73ed9..ea94216 100644
  #[cfg(feature = "ocr-native")]
  pub mod ocr;
 diff --git a/apps/desktop/src/mobile_web.rs b/apps/desktop/src/mobile_web.rs
-index 01148de..3eb01be 100644
+index 01148de..82cc059 100644
 --- a/apps/desktop/src/mobile_web.rs
 +++ b/apps/desktop/src/mobile_web.rs
-@@ -257,6 +257,15 @@ fn init() -> Browser {
+@@ -152,6 +152,7 @@ export async function mobileAction(kind,name,bytes,id,keys,exported,user) {
+       await stream.close();
+       return true;
+     }
++    if (globalThis.__DL_HOST) { await globalThis.__DL_HOST.saveAs({suggestedName:name}, await file.arrayBuffer()); return true; }
+     const link = document.createElement('a');
+     link.download = name;
+     link.href = URL.createObjectURL(file);
+@@ -257,6 +258,16 @@ fn init() -> Browser {
      crate::store::start();
      let mut reader = MobileView::new();
      reader.hold_home = true;
 +    reader.single = crate::embed::on();
 +    reader.bar = crate::embed::buttons();
++    reader.side = crate::embed::side();
 +    if reader.single {
 +        crate::embed::ink_waker(
 +            Closure::<dyn Fn()>::new(|| boot::wake()).into_js_value(),
@@ -416,7 +574,7 @@ index 01148de..3eb01be 100644
      reader.set_tablet_hint(tablet());
      let tab_layout = crate::store::state().get("tablet_tabs").unwrap_or(reader.tab_layout);
      reader.tab_layout = tab_layout;
-@@ -427,6 +436,24 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -427,6 +438,32 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
              ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
          }
      }
@@ -427,13 +585,21 @@ index 01148de..3eb01be 100644
 +            changed = true;
 +        }
 +        crate::embed::ink_view(&s.ink_view());
-+        if s.has_document()
++        // All there are: two asks at once wake us once.
++        while s.has_document()
 +            && let Some(ask) = crate::embed::take_ask()
 +        {
 +            s.host_ask(&ask);
 +            changed = true;
 +        }
++        if s.has_document()
++            && let Some((job, files)) = crate::embed::take_job()
++        {
++            s.host_job(&job, files);
++            changed = true;
++        }
 +        crate::embed::tell_marks();
++        crate::embed::tell_tools();
 +    }
 +    if s.single && s.autosave(now) {
 +        tx.wake_after(std::time::Duration::from_millis(300));
@@ -441,7 +607,7 @@ index 01148de..3eb01be 100644
      while let Some((request, group)) = s.take_group_request() {
          let saving = s.saving_request(&request);
          let sign_image = matches!(&request, Request::SignImage);
-@@ -540,8 +567,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -540,8 +577,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
      }
      // An IndexedDB read can install a document after the last input event.
      // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
@@ -467,6 +633,35 @@ index 7af2040..0ef1a98 100644
  
  /// Reading mode's toolbar button, built as a tool's is (its size, padding, radius, words when
  /// the tools have theirs): on while reading, in an active tool's pressed fill.
+diff --git a/apps/desktop/src/viewer.rs b/apps/desktop/src/viewer.rs
+index 3b96bc9..359782d 100644
+--- a/apps/desktop/src/viewer.rs
++++ b/apps/desktop/src/viewer.rs
+@@ -683,7 +683,10 @@ pub fn edge_bars(s: &App, window: (f32, f32), body_y: f32, notes: bool, sidebar_
+     if cw <= 0.0 || ch <= 0.0 {
+         return out;
+     }
+-    let inset = crate::chrome::INSET;
++    let inset = crate::chrome::inset();
++    if inset == 0.0 {
++        return out; // the bars are at the edge already
++    }
+     let cx = sidebar_w.unwrap_or(inset);
+     let cy = (s.canvas_at[1] - body_y).max(0.0);
+     let right_w = (window.0 - (cx + cw)).max(inset);
+diff --git a/crates/mobile-view/Cargo.toml b/crates/mobile-view/Cargo.toml
+index 1a31297..db7186f 100644
+--- a/crates/mobile-view/Cargo.toml
++++ b/crates/mobile-view/Cargo.toml
+@@ -14,6 +14,8 @@ reader-view-core = { path = "../view-core" }
+ reader-ops = { path = "../ops", default-features = false, features = ["jpeg-encode"] }
+ reader-export = { path = "../export", default-features = false, features = ["docx", "xlsx", "edit"] }
+ reader-i18n = { path = "../i18n" }
++serde = { version = "1", features = ["derive"] }
++serde_json = "1"
+ rune = { git = "https://github.com/anomalyco/rune", rev = "c9a780a851217699f86df478caa093a58716017d", default-features = false, features = [
+     "a11y-tree", "cpu-boot", "embedded-fonts", "icons", "layer-effects", "partial-damage",
+     "png", "retained-paint", "text-edit", "virtual-list",
 diff --git a/crates/mobile-view/src/editing.rs b/crates/mobile-view/src/editing.rs
 index a1e787a..a51f278 100644
 --- a/crates/mobile-view/src/editing.rs
@@ -594,18 +789,18 @@ index f5055d5..75a77d5 100644
              if now - g.down >= HOLD && self.sign.pending.is_none() {
 diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
 new file mode 100644
-index 0000000..b434a89
+index 0000000..bdbde40
 --- /dev/null
 +++ b/crates/mobile-view/src/host_ink.rs
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,194 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
 +use super::*;
-+use reader_ops::edit::annots::{self, Markup, Shape};
++use reader_ops::edit::annots::{self, LineEnding, Markup, Shape};
 +use std::cell::{Cell, RefCell};
 +
-+/// Whether the pen is out and what it can take back: `[inking, undo, redo]`.
-+pub type InkView = [f64; 3];
++/// Whether the pen is out, what it can take back, and what the bars cover: `[inking, undo, redo, x, y, w, h]`.
++pub type InkView = [f64; 7];
 +/// Numbers before an operation's points: kind, point count, page, width, r, g, b, opacity.
 +const HEAD: usize = 8;
 +
@@ -627,11 +822,35 @@ index 0000000..b434a89
 +    HALT.replace(false)
 +}
 +
++/// A drawn shape as one line, as its PDF shows it; none for what isn't drawn.
++fn outline(shape: &Shape, width: f64) -> Option<Vec<[f64; 2]>> {
++    Some(match shape {
++        Shape::Line { from, to, .. } => vec![*from, *to],
++        Shape::Arrow(a, h) => {
++            let back = (a[1] - h[1]).atan2(a[0] - h[0]);
++            let len = (width * 4.).max(8.);
++            let wing = |by: f64| [h[0] + len * (back + by).cos(), h[1] + len * (back + by).sin()];
++            let by = 30f64.to_radians();
++            vec![*a, *h, wing(by), *h, wing(-by)]
++        }
++        Shape::Square([x0, y0, x1, y1]) => vec![[*x0, *y0], [*x1, *y0], [*x1, *y1], [*x0, *y1], [*x0, *y0]],
++        Shape::Circle([x0, y0, x1, y1]) => (0..=64)
++            .map(|i| {
++                let t = f64::from(i) / 64. * std::f64::consts::TAU;
++                [(x0 + x1) / 2. + (x1 - x0) / 2. * t.cos(), (y0 + y1) / 2. + (y1 - y0) / 2. * t.sin()]
++            })
++            .collect(),
++        _ => return None,
++    })
++}
++
 +impl MobileView {
 +    pub fn ink_view(&self) -> InkView {
 +        let inking = self.doc.is_some() && self.tool == Some(Tool::Ink) && self.sheet.is_none() && !self.reading;
 +        let (undo, redo) = self.edit.as_ref().map_or((false, false), |e| (e.can_undo(), e.can_redo()));
-+        [inking, undo, redo].map(|v| f64::from(u8::from(v)))
++        let [inking, undo, redo] = [inking, undo, redo].map(|v| f64::from(u8::from(v)));
++        let [x, y, w, h] = ui::covered(self).map(f64::from);
++        [inking, undo, redo, x, y, w, h]
 +    }
 +
 +    /// Called wherever the scroll or the zoom changes.
@@ -648,7 +867,8 @@ index 0000000..b434a89
 +    }
 +
 +    /// Applies the host's queue: 0 a stroke (x, y, pressure; pressures all 1 for an even line),
-+    /// 1 an eraser's path, 2 undo, 3 redo, 4 leave the pen, 5 a pen is here. Points are
++    /// 1 an eraser's path, 2 undo, 3 redo, 4 leave the pen, 5 a pen is here,
++    /// 6 a line, 7 an arrow, 8 a rectangle and 9 an ellipse, each from its first point to its last. Points are
 +    /// the page's own, so scrolling or zooming before they arrive can't move them.
 +    pub fn host_ink(&mut self, data: &[f64]) {
 +        let mut rest = data;
@@ -659,7 +879,7 @@ index 0000000..b434a89
 +            let (points, next) = tail.split_at(n);
 +            rest = next;
 +            let result = match head[0] as u8 {
-+                0 => self.host_stroke(head, points, &mut strokes),
++                0 | 6..=9 => self.host_stroke(head, points, &mut strokes),
 +                1 => self.flush_ink(&mut strokes).and_then(|_| self.host_erase(head, points)),
 +                2 => self.flush_ink(&mut strokes).map(|_| self.undo()),
 +                3 => self.flush_ink(&mut strokes).map(|_| self.redo()),
@@ -708,10 +928,23 @@ index 0000000..b434a89
 +            return Ok(());
 +        }
 +        let (width, color, opacity) = (head[3], [head[4], head[5], head[6]], head[7]);
-+        let line = points.iter().map(|p| Point::new(p[0] as f32, p[1] as f32)).collect();
-+        let even = points.iter().all(|p| p[2] >= 1.);
++        let even = head[0] >= 6. || points.iter().all(|p| p[2] >= 1.);
 +        let pressures = if even { vec![] } else { points.iter().map(|p| p[2] as f32).collect() };
-+        let shape = if even { Shape::Ink(vec![points.iter().map(|p| [p[0], p[1]]).collect()]) } else { Shape::PressureInk(vec![points]) };
++        let [a, .., b] = &points[..] else { return Ok(()) };
++        let (a, b) = ([a[0], a[1]], [b[0], b[1]]);
++        let around = [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
++        let shape = match head[0] as u8 {
++            6 => Some(Shape::Line { from: a, to: b, start_end: LineEnding::None, end_end: LineEnding::None }),
++            7 => Some(Shape::Arrow(a, b)),
++            8 => Some(Shape::Square(around)),
++            9 => Some(Shape::Circle(around)),
++            _ => None,
++        };
++        let line = shape.as_ref().and_then(|s| outline(s, width)).unwrap_or_else(|| points.iter().map(|p| [p[0], p[1]]).collect());
++        let line = line.into_iter().map(|p| Point::new(p[0] as f32, p[1] as f32)).collect();
++        let shape = if let Some(shape) = shape {
++            shape
++        } else if even { Shape::Ink(vec![points.iter().map(|p| [p[0], p[1]]).collect()]) } else { Shape::PressureInk(vec![points]) };
 +        let (id, date) = annots::stamp();
 +        self.editor()?.apply(Op::AddMarkup { page, markup: Markup { shape, color, opacity, width, ..Markup::default() }, id, date }).map_err(|e| e.to_string())?;
 +        let [r, g, b] = color.map(|c| rune::color::srgb_decode(c as f32));
@@ -743,7 +976,7 @@ index 0000000..b434a89
 +                a.markup.as_ref().is_some_and(|m| match &m.shape {
 +                    Shape::Ink(lines) => lines.iter().any(|l| hit(l, m.width)),
 +                    Shape::PressureInk(lines) => lines.iter().any(|l| hit(&l.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>(), m.width)),
-+                    _ => false,
++                    shape => outline(shape, m.width).is_some_and(|l| hit(&l, m.width)),
 +                })
 +            })
 +            .map(|a| (page, a.annot))
@@ -756,10 +989,10 @@ index 0000000..b434a89
 +}
 diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs
 new file mode 100644
-index 0000000..79a1ab7
+index 0000000..e9be8c6
 --- /dev/null
 +++ b/crates/mobile-view/src/host_links.rs
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,306 @@
 +//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
 +//! back from a link to the highlight. Used by this layout and the desktop's.
 +use super::*;
@@ -797,7 +1030,7 @@ index 0000000..79a1ab7
 +    pub color: String,
 +}
 +
-+/// What the host asks: `go` to a highlight or `delete` it.
++/// What the host asks: `go` to a highlight or `delete` it, show other buttons (`bar`), or have them elsewhere (`side`).
 +pub struct Ask {
 +    pub verb: String,
 +    pub page: usize,
@@ -940,6 +1173,10 @@ index 0000000..79a1ab7
 +            self.bar = Some(ask.id.split(',').map(str::to_owned).collect());
 +            return;
 +        }
++        if ask.verb == "side" {
++            self.set_side(ui::Side::parse(&ask.id));
++            return;
++        }
 +        let found = self.editor().ok().and_then(|ed| ask.find(ed));
 +        if ask.verb == "delete" {
 +            if let Some((page, a)) = found
@@ -985,6 +1222,42 @@ index 0000000..79a1ab7
 +        assert_eq!(crate::ui::placed(&s).1.len(), 7, "as many as fit");
 +    }
 +
++    #[test]
++    fn a_host_has_the_bar_at_a_side() {
++        let mut s = view();
++        s.resize([900., 800.], 1.);
++        let top = s.layout.tops[0];
++        s.host_ask(&Ask::parse("side\t0\tright\t").unwrap());
++        assert!(s.layout.tops[0] < top, "the page has the bar's room");
++        assert_eq!(crate::ui::placed(&s).0.len(), 8);
++        let [x, y, w, h] = crate::ui::covered(&s);
++        assert!(x + w <= 900. && y >= 0. && y + h <= 800. - 76. && h == 9. * 48. + 8.);
++        s.host_ask(&Ask::parse("side\t0\tleft\t").unwrap());
++        assert_eq!(crate::ui::covered(&s)[0], 12.);
++        s.host_ask(&Ask::parse("side\t0\tbar\t").unwrap());
++        assert_eq!((s.scroll[1], s.layout.tops[0]), (0., top), "nothing is left under the bar");
++        s.host_ask(&Ask::parse("side\t0\tleft\t").unwrap());
++        // Lower: fewer buttons, still inside. Narrow: the bars for phones.
++        s.resize([900., 400.], 1.);
++        let [_, y, _, h] = crate::ui::covered(&s);
++        assert!(crate::ui::placed(&s).0.len() < 8 && y + h <= 400. - 76.);
++        s.resize([390., 800.], 1.);
++        assert!(s.side().is_none() && !crate::ui::placed(&s).1.is_empty());
++        s.host_ask(&Ask::parse("side\t0\tbar\t").unwrap());
++        s.resize([900., 800.], 1.);
++        assert_eq!(s.layout.tops[0], top);
++    }
++
++    #[test]
++    fn a_host_keeps_its_document_open() {
++        let mut s = view();
++        s.select_tool(Tool::Ink);
++        s.back();
++        assert!(s.tool.is_none());
++        s.back();
++        assert!(s.has_document());
++    }
++
 +    fn view() -> MobileView {
 +        let mut s = MobileView::new();
 +        s.single = true;
@@ -1026,20 +1299,408 @@ index 0000000..79a1ab7
 +        assert_eq!(passage(vec!["the trans-".into(), "former is".into(), "new".into()]), "the transformer is new");
 +    }
 +}
+diff --git a/crates/mobile-view/src/host_tools.rs b/crates/mobile-view/src/host_tools.rs
+new file mode 100644
+index 0000000..cd16960
+--- /dev/null
++++ b/crates/mobile-view/src/host_tools.rs
+@@ -0,0 +1,373 @@
++//! The toolbox where a host (Obsidian) shows it: the host asks in its own dialogs what to do and
++//! hands over a job as JSON, with the files that go with it. Shapes are here too, drawn with the
++//! host's pen. What the host is told goes the other way as JSON, too.
++use super::*;
++use reader_ops::edit::split_merge::{self, SplitMode};
++use reader_ops::edit::{EncryptOptions, ImageInput, PageSize, Pick, SaveMode, SaveOptions};
++use reader_ops::edit::{get_metadata, images_to_pdf, pdfa, watermarks};
++use serde_json::{Value, json};
++use std::cell::RefCell;
++
++pub static ALL: rune::Icon = rune::Icon {
++    name: "host-tools",
++    view: 16.,
++    body: r#"<path d="M2.5 6h11v6.500h-11zM5.5 6V3.500h5V6M2.5 9h11M8 8v2" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"/>"#,
++};
++pub static SHAPES: rune::Icon = rune::Icon {
++    name: "host-shapes",
++    view: 16.,
++    body: r#"<path d="M2 6.500h7.500V14H2zM6.5 6.500a4 4 0 1 1 3 3.5" fill="none" stroke="currentColor" stroke-linejoin="round"/>"#,
++};
++pub(crate) static LINE: rune::Icon = rune::Icon { name: "host-line", view: 16., body: r#"<path d="M3 13L13 3" stroke="currentColor" stroke-linecap="round"/>"# };
++pub(crate) static ARROW: rune::Icon =
++    rune::Icon { name: "host-arrow", view: 16., body: r#"<path d="M3 13L13 3M7 3h6v6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
++pub(crate) static RECT: rune::Icon = rune::Icon { name: "host-rect", view: 16., body: r#"<rect x="2.5" y="3.5" width="11" height="9" rx="0.5" fill="none" stroke="currentColor"/>"# };
++pub(crate) static ELLIPSE: rune::Icon = rune::Icon { name: "host-ellipse", view: 16., body: r#"<ellipse cx="8" cy="8" rx="5.5" ry="4.5" fill="none" stroke="currentColor"/>"# };
++
++/// What a host can have done. Pages count from 0.
++#[derive(serde::Deserialize)]
++#[serde(tag = "do", rename_all = "camelCase")]
++enum Job {
++    /// Tell the host about the document, for its dialogs.
++    Tools,
++    /// One edit, as Darkline itself writes them down (`reader_ops::edit::Op`).
++    Apply { op: Box<Op> },
++    /// The pages of the files given go before page `at`, whether PDFs or images.
++    Merge { at: usize },
++    /// The document becomes these pages, in this order.
++    Pages { pages: Vec<usize> },
++    /// A new file of these pages.
++    Extract { pages: Vec<usize> },
++    /// New files of `every` pages each, else one for each top bookmark.
++    Split { every: Option<usize> },
++    /// Crops pages to what is on them and `margin` points around it.
++    Trim { pages: Vec<usize>, margin: f64 },
++    /// Hides `cut` points of pages: top, right, bottom, left.
++    Crop { pages: Vec<usize>, cut: [f64; 4] },
++    /// Opens one of this layout's own sheets.
++    Show { sheet: Own },
++    /// Takes out what looks like a watermark.
++    Unmark,
++    /// A copy that needs a password, or that opens freely but can't be changed or printed.
++    #[serde(rename_all = "camelCase")]
++    Protect { open: String, owner: String, print: bool, copy: bool, change: bool },
++    /// A PDF/A copy.
++    Archive,
++}
++
++#[derive(serde::Deserialize)]
++#[serde(rename_all = "camelCase")]
++enum Own {
++    Export,
++    Arrange,
++    Ocr,
++}
++
++thread_local! {
++    static TOLD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
++}
++fn tell(what: Value) {
++    TOLD.with_borrow_mut(|t| t.push(what.to_string()));
++}
++/// What there is to tell the host since it was last asked: `{tools}` the document's facts, for it
++/// to show the toolbox; `{pen}` the tool to put in the pen's menu; `{done}` or `{failed}` how a
++/// job went.
++pub fn take() -> Vec<String> {
++    TOLD.take()
++}
++
++impl MobileView {
++    /// Has the host show its toolbox.
++    pub(crate) fn host_toolbox(&mut self) {
++        self.show(None);
++        self.tool = None;
++        let page = self.page();
++        let size = self.layout.sizes.get(page).map_or([595., 842.], |s| [s.w, s.h]);
++        let marks = self.outline().len();
++        let Ok(ed) = self.editor() else { return };
++        let m = get_metadata(ed, false);
++        tell(json!({ "tools": {
++            "page": page, "pages": ed.page_count(), "size": size, "bookmarks": marks,
++            "title": m.title, "author": m.author, "subject": m.subject, "keywords": m.keywords,
++        } }));
++    }
++
++    /// Puts `shape` in the host's pen.
++    pub(crate) fn host_shape(&mut self, shape: &str) {
++        self.tool = None;
++        self.select_tool(Tool::Ink);
++        tell(json!({ "pen": shape }));
++    }
++
++    pub fn host_job(&mut self, job: &str, files: Vec<(String, Vec<u8>)>) {
++        let done = serde_json::from_str(job).map_err(|e| e.to_string()).and_then(|job| self.run_job(job, files));
++        match done {
++            Ok(None) => {}
++            Ok(Some(words)) => tell(json!({ "done": words })),
++            Err(e) => {
++                self.error = None; // the host shows it
++                tell(json!({ "failed": e }));
++            }
++        }
++    }
++
++    fn run_job(&mut self, job: Job, files: Vec<(String, Vec<u8>)>) -> Result<Option<String>, String> {
++        let words = |e: reader_core::Error| e.to_string();
++        let stem = self.name.strip_suffix(".pdf").or_else(|| self.name.strip_suffix(".PDF")).unwrap_or(&self.name).to_owned();
++        Ok(Some(match job {
++            Job::Tools => {
++                self.host_toolbox();
++                return Ok(None);
++            }
++            Job::Apply { op } => {
++                self.apply(*op)?;
++                String::new()
++            }
++            Job::Pages { pages } => {
++                let all = self.editor()?.picks();
++                let picks: Vec<Pick> = pages.iter().filter_map(|p| all.get(*p).copied()).collect();
++                if picks.is_empty() {
++                    return Err("At least one page has to stay.".into());
++                }
++                self.apply(Op::SetPages { picks, options: Default::default() })?;
++                String::new()
++            }
++            Job::Merge { at } => self.host_merge(at, files)?,
++            Job::Extract { pages } => {
++                let bytes = split_merge::build_split_part_bytes(self.editor()?, &pages).map_err(words)?;
++                self.request(Request::Download(format!("{stem} (pages).pdf"), bytes));
++                String::new()
++            }
++            Job::Split { every } => {
++                let starts: Vec<(usize, String)> = self
++                    .doc
++                    .as_ref()
++                    .map(|d| d.outline().into_iter().filter_map(|i| Some((i.page?, i.title))).collect())
++                    .unwrap_or_default();
++                let ed = self.editor()?;
++                let mode = every.map_or(SplitMode::ByOutline, SplitMode::Every);
++                let parts = split_merge::plan_split(ed.page_count(), &mode, &starts).map_err(words)?;
++                if parts.len() < 2 {
++                    return Err("That would leave the PDF in one piece.".into());
++                }
++                let mut out = Vec::with_capacity(parts.len());
++                for part in &parts {
++                    let bytes = split_merge::build_split_part_bytes(ed, &part.pages).map_err(words)?;
++                    let label = part.label.as_deref().map(str::trim).filter(|l| !l.is_empty());
++                    let label = label.map(|l| format!(" {}", l.chars().take(60).collect::<String>())).unwrap_or_default();
++                    out.push((format!("{stem} - {:02}{label}.pdf", part.index + 1), bytes));
++                }
++                let n = out.len();
++                for (name, bytes) in out {
++                    self.request(Request::Download(name, bytes));
++                }
++                format!("Split into {n} files")
++            }
++            Job::Trim { pages, margin } => {
++                let doc = self.doc.clone().ok_or("no document")?;
++                let boxes = split_merge::auto_crop_boxes(&doc, &pages, margin).map_err(words)?;
++                if boxes.is_empty() {
++                    return Err("There are no margins to trim.".into());
++                }
++                let n = boxes.len();
++                self.apply(Op::Crop { boxes })?;
++                format!("Trimmed {n} {}", if n == 1 { "page" } else { "pages" })
++            }
++            Job::Crop { pages, cut } => {
++                let doc = self.doc.clone().ok_or("no document")?;
++                let mut boxes = Vec::with_capacity(pages.len());
++                for page in pages {
++                    let size = doc.page_size(page).map_err(words)?;
++                    let area = [cut[3], cut[0], f64::from(size.w) - cut[1], f64::from(size.h) - cut[2]];
++                    if area[2] - area[0] < 9. || area[3] - area[1] < 9. {
++                        return Err(format!("Nothing would be left of page {}.", page + 1));
++                    }
++                    boxes.push((page, area));
++                }
++                self.apply(Op::Crop { boxes })?;
++                String::new()
++            }
++            Job::Show { sheet } => {
++                self.show(Some(match sheet {
++                    Own::Export => Sheet::Export,
++                    Own::Arrange => Sheet::Arrange,
++                    Own::Ocr => Sheet::Ocr,
++                }));
++                return Ok(None);
++            }
++            Job::Unmark => {
++                let found = watermarks::scan_watermarks(self.editor()?, &reader_core::CancelToken::new()).map_err(words)?;
++                let found: Vec<_> = found.into_iter().filter(|w| w.default_checked).collect();
++                if found.is_empty() {
++                    return Err("No watermark was found.".into());
++                }
++                let names: Vec<_> = found.iter().map(|w| format!("“{}”", w.label)).collect();
++                self.apply(Op::RemoveWatermarks { ids: found.into_iter().map(|w| w.id).collect() })?;
++                format!("Removed {}", names.join(", "))
++            }
++            Job::Protect { open, owner, print, copy, change } => {
++                if open.is_empty() && owner.is_empty() {
++                    return Err("Enter a password.".into());
++                }
++                let encrypt = EncryptOptions {
++                    owner_password: if owner.is_empty() { open.clone() } else { owner },
++                    user_password: open,
++                    print,
++                    print_high_quality: print,
++                    modify: change,
++                    copy,
++                    annotate: change,
++                    fill_forms: change,
++                    accessibility: true,
++                    assemble: change,
++                    encrypt_metadata: true,
++                };
++                let bytes = self.editor()?.to_bytes(&SaveOptions { mode: SaveMode::Rewrite, encrypt: Some(encrypt), ..Default::default() }).map_err(words)?;
++                self.request(Request::Download(format!("{stem} (protected).pdf"), bytes));
++                String::new()
++            }
++            Job::Archive => {
++                let (bytes, warnings) = pdfa::save_pdfa_2b_bytes(self.editor()?).map_err(words)?;
++                self.request(Request::Download(format!("{stem} (PDF-A).pdf"), bytes));
++                if warnings.is_empty() { String::new() } else { format!("Saved, but not quite PDF/A: {}", warnings.join("; ")) }
++            }
++        }))
++    }
++
++    fn host_merge(&mut self, at: usize, files: Vec<(String, Vec<u8>)>) -> Result<String, String> {
++        // All of them are read before anything changes.
++        let mut sources = Vec::with_capacity(files.len());
++        for (name, bytes) in files {
++            let bad = |e: reader_core::Error| format!("{name}: {e}");
++            let pdf = if name.to_ascii_lowercase().ends_with(".pdf") {
++                bytes
++            } else {
++                images_to_pdf(&[ImageInput { name: name.clone(), bytes }], PageSize::Natural).and_then(|d| d.to_bytes(&SaveOptions::default())).map_err(bad)?
++            };
++            sources.push(reader_ops::edit::source(Arc::new(reader_ops::Bytes::Owned(pdf)), None, None, 1).map_err(bad)?);
++        }
++        let ed = self.editor()?;
++        let mut picks = ed.picks();
++        let (at, had) = (at.min(picks.len()), picks.len());
++        let mut new = Vec::new();
++        for src in sources {
++            let source = ed.add_source(Arc::new(src));
++            let count = ed.source_pages(source).len();
++            new.extend((0..count).map(|page| Pick { source, page, rotate: 0 }));
++        }
++        if new.is_empty() {
++            return Err("There are no pages to add.".into());
++        }
++        picks.splice(at..at, new);
++        let n = picks.len() - had;
++        self.apply(Op::SetPages { picks, options: Default::default() })?;
++        self.goto(at);
++        Ok(format!("Added {n} {}", if n == 1 { "page" } else { "pages" }))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn view(pages: usize) -> MobileView {
++        let mut s = MobileView::new();
++        s.single = true;
++        s.open_bytes("a.pdf", reader_ops::edit::blank_pdf(200., 300.)).expect("open");
++        for _ in 1..pages {
++            s.organize(organize::Action::Duplicate).unwrap();
++        }
++        s
++    }
++    fn count(s: &mut MobileView) -> usize {
++        s.editor().unwrap().page_count()
++    }
++    fn job(s: &mut MobileView, job: Value, files: Vec<(String, Vec<u8>)>) -> Value {
++        s.host_job(&job.to_string(), files);
++        take().pop().map_or(Value::Null, |t| serde_json::from_str(&t).unwrap())
++    }
++
++    #[test]
++    fn merges_in_place_and_undoes_it() {
++        let mut s = view(2);
++        let two = view(2).save_bytes().unwrap();
++        let said = job(&mut s, json!({ "do": "merge", "at": 1 }), vec![("b.pdf".into(), two)]);
++        assert_eq!((said, count(&mut s)), (json!({ "done": "Added 2 pages" }), 4));
++        s.undo();
++        assert_eq!(count(&mut s), 2);
++        let said = job(&mut s, json!({ "do": "merge", "at": 1 }), vec![("b.pdf".into(), vec![1, 2, 3])]);
++        assert!(said["failed"].as_str().unwrap().starts_with("b.pdf: ") && count(&mut s) == 2);
++    }
++
++    #[test]
++    fn splits_extracts_and_protects_into_new_files() {
++        let mut s = view(5);
++        assert_eq!(job(&mut s, json!({ "do": "split", "every": 2 }), vec![]), json!({ "done": "Split into 3 files" }));
++        assert!(job(&mut s, json!({ "do": "split", "every": null }), vec![])["failed"].is_string(), "no bookmarks");
++        job(&mut s, json!({ "do": "extract", "pages": [0, 3] }), vec![]);
++        job(&mut s, json!({ "do": "protect", "open": "pw", "owner": "", "print": true, "copy": true, "change": true }), vec![]);
++        let mut names = Vec::new();
++        while let Some(r) = s.take_request() {
++            if let Request::Download(name, bytes) = r {
++                let mut o = MobileView::new();
++                names.push((name, o.open_bytes("x.pdf", bytes).is_ok().then(|| count(&mut o))));
++            }
++        }
++        let names: Vec<_> = names.iter().map(|(n, c)| (n.as_str(), *c)).collect();
++        assert_eq!(names, [("a - 01.pdf", Some(2)), ("a - 02.pdf", Some(2)), ("a - 03.pdf", Some(1)), ("a (pages).pdf", Some(2)), ("a (protected).pdf", None)]);
++        assert_eq!(count(&mut s), 5, "the PDF itself stays");
++    }
++
++    /// The edits as src/tools.ts writes them.
++    #[test]
++    fn takes_the_hosts_edits() {
++        let spec = json!({ "font": "Helvetica", "size": 10, "color": [0, 0, 0], "opacity": 1, "rotate": 0, "anchor": "Bottom", "margin": 24, "offset": [0, 0], "under": false });
++        for op in [
++            json!({ "Rotate": { "pages": [0], "degrees": 90, "absolute": false } }),
++            json!({ "ExpandPages": { "pages": [0, 1], "add": [20, 20, 20, 20], "centre": false } }),
++            json!({ "Crop": { "boxes": [[0, [10, 10, 100, 100]]] } }),
++            json!({ "Uncrop": { "pages": [0] } }),
++            json!({ "Resize": { "pages": [0, 1], "size": [595, 842], "fit": "Scale" } }),
++            json!({ "Stamp": { "items": [[0, "DRAFT"]], "spec": spec } }),
++            json!({ "HeaderFooter": { "spec": { "slots": [{ "anchor": "Bottom", "text": "{page} / {pages}" }], "spec": spec, "date": "", "skip_first": true } } }),
++            json!({ "Impose": { "spec": { "layout": { "NUp": { "per_sheet": 2, "order": "RowLtr", "auto_rotate": true } }, "sheet": [842, 595], "gutter": 8, "margin": 18 } } }),
++            json!({ "Impose": { "spec": { "layout": { "Booklet": { "rtl_binding": false } }, "sheet": [842, 595] } } }),
++            json!({ "Greyscale": { "pages": null, "include_markup": true } }),
++            json!({ "Flatten": { "forms": true, "annotations": true, "pages": null } }),
++            json!({ "SetMetadata": { "changes": [["Title", "New"], ["Author", null]], "clear": false, "strip_xmp": false } }),
++            json!({ "SetMetadata": { "changes": [], "clear": true, "strip_xmp": true } }),
++        ] {
++            let mut s = view(2);
++            let said = job(&mut s, json!({ "do": "apply", "op": op }), vec![]);
++            assert_eq!(said, json!({ "done": "" }), "{op}");
++            s.save_bytes().unwrap();
++        }
++        let mut s = view(3);
++        assert_eq!(job(&mut s, json!({ "do": "crop", "pages": [1], "cut": [10, 20, 30, 40] }), vec![]), json!({ "done": "" }));
++        let size = s.layout.sizes[1];
++        assert_eq!((size.w, size.h), (140., 260.));
++        assert!(job(&mut s, json!({ "do": "crop", "pages": [1], "cut": [0, 100, 0, 100] }), vec![])["failed"].is_string());
++        assert_eq!((job(&mut s, json!({ "do": "pages", "pages": [2, 0] }), vec![]), count(&mut s)), (json!({ "done": "" }), 2));
++        assert!(job(&mut s, json!({ "do": "nonsense" }), vec![])["failed"].is_string());
++        assert_eq!(job(&mut s, json!({ "do": "tools" }), vec![])["tools"]["pages"], 2);
++    }
++
++    #[test]
++    fn shapes_are_drawn_and_erased() {
++        let mut s = view(1);
++        s.host_shape("rect");
++        assert_eq!((s.ink_view()[0], take().pop().unwrap()), (1., r#"{"pen":"rect"}"#.to_owned()));
++        for kind in [6., 7., 8., 9.] {
++            s.host_ink(&[kind, 2., 0., 2., 1., 0., 0., 1., 150., 120., 1., 50., 40., 1.]);
++        }
++        let shapes = |s: &mut MobileView| reader_ops::edit::annots::list(s.editor().unwrap(), 0).unwrap().len();
++        assert_eq!(shapes(&mut s), 4);
++        // The middle of a rectangle is empty: only the line and the arrow pass there.
++        s.host_ink(&[1., 1., 0., 3., 0., 0., 0., 1., 100., 80., 1.]);
++        assert_eq!(shapes(&mut s), 2);
++        s.host_ink(&[1., 1., 0., 3., 0., 0., 0., 1., 50., 40., 1.]);
++        assert_eq!(shapes(&mut s), 1);
++        s.host_ink(&[1., 1., 0., 3., 0., 0., 0., 1., 100., 40., 1.]);
++        assert_eq!(shapes(&mut s), 0);
++    }
++}
 diff --git a/crates/mobile-view/src/lib.rs b/crates/mobile-view/src/lib.rs
-index 2ada37e..9f841f8 100644
+index 2ada37e..bd9848d 100644
 --- a/crates/mobile-view/src/lib.rs
 +++ b/crates/mobile-view/src/lib.rs
-@@ -4,6 +4,8 @@ mod editing;
+@@ -4,6 +4,9 @@ mod editing;
  mod export;
  mod forms;
  mod gesture;
 +pub mod host_ink;
 +pub mod host_links;
++pub mod host_tools;
  mod markup;
  mod navigation;
  mod ocr;
-@@ -282,6 +284,14 @@ pub struct MobileView {
+@@ -16,6 +19,7 @@ mod search;
+ mod selection;
+ mod signature;
+ mod ui;
++pub use ui::Side;
+ 
+ pub use gesture::Phase;
+ use reader_core::tabs::{TabGroup, TabLayout};
+@@ -282,6 +286,16 @@ pub struct MobileView {
      paint: render::Paint,
      /// A host rendering between frames can keep Home visible until the first previews land.
      pub hold_home: bool,
@@ -1047,6 +1708,8 @@ index 2ada37e..9f841f8 100644
 +    pub single: bool,
 +    /// The bars' buttons, by name, where a host lets them be chosen (`ui::bars`).
 +    pub bar: Option<Vec<String>>,
++    /// The bar as a pill at this side, where there is room (`side()`).
++    pub side: Option<ui::Side>,
 +    /// The stylus: whether it is down, and the pressure behind each point of `stroke`.
 +    pen: gesture::Pen,
 +    /// The revision last seen, since when, and the one last sent to the host.
@@ -1054,20 +1717,48 @@ index 2ada37e..9f841f8 100644
      /// While held, the Home recents as they were when the open began. Opening reorders or
      /// adds a row; shown at once, it pushes Home's buttons down for the frames before the reveal.
      opening: Option<Vec<recents::RecentFile>>,
-@@ -373,6 +383,10 @@ impl MobileView {
+@@ -373,6 +387,11 @@ impl MobileView {
              gesture: Default::default(),
              paint: Default::default(),
              hold_home: false,
 +            single: false,
 +            bar: None,
++            side: None,
 +            pen: Default::default(),
 +            autosave: (0, 0.0, 0),
              opening: None,
              requests: Default::default(),
              recents: Default::default(),
-@@ -526,10 +540,10 @@ impl MobileView {
+@@ -525,11 +544,37 @@ impl MobileView {
+     fn rtl(&self) -> bool {
          reader_i18n::Language::current().rtl()
      }
++    /// Where the bar floats beside the page; `None` while it goes across the top.
++    pub fn side(&self) -> Option<ui::Side> {
++        // Room for the selection's actions between a pill at each side, and for a few buttons.
++        let [w, h] = self.viewport;
++        self.side.filter(|_| w - self.insets[1] - self.insets[3] >= 560. && h >= 320.)
++    }
++    /// What the bar takes from the top of the page.
++    pub(crate) fn head(&self) -> f32 {
++        if self.side().is_some() { 0. } else { 52. }
++    }
++    /// The width to leave free for a side pill by what is centred: as much at both sides.
++    pub(crate) fn beside(&self) -> f32 {
++        if self.side().is_some() { 2. * ui::BESIDE } else { 0. }
++    }
++    /// The bar at another place; what was at the top of the free page still is.
++    pub fn set_side(&mut self, side: Option<ui::Side>) {
++        if self.side == side {
++            return;
++        }
++        let anchor = (!self.layout.is_empty()).then(|| self.anchor(Point::new(0., self.head())));
++        self.side = side;
++        if let Some(a) = anchor {
++            self.relayout(self.zoom() / self.fit);
++            self.restore(a, Point::new(0., self.head()));
++        }
++    }
      pub fn rail_active(&self) -> bool {
 -        self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
 +        !self.single && self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
@@ -1078,7 +1769,16 @@ index 2ada37e..9f841f8 100644
              && !self.rail_active()
              && (Self::tablet_landscape(self.window) || self.pages.len() > 1)
      }
-@@ -1418,6 +1432,9 @@ impl MobileView {
+@@ -1398,7 +1443,7 @@ impl MobileView {
+             return;
+         }
+         self.read_page = page;
+-        let header = if self.horizontal_tabs() { 112. } else { 64. };
++        let header = if self.horizontal_tabs() { 112. } else { self.head() + 12. };
+         self.scroll = [(self.layout.lefts[page] - 12.).max(0.), self.layout.tops[page] - header - self.insets[0]];
+         self.pan(0., 0.);
+     }
+@@ -1418,6 +1463,9 @@ impl MobileView {
          if offset != self.offset.get() {
              self.offset.snap(offset);
          }
@@ -1088,7 +1788,7 @@ index 2ada37e..9f841f8 100644
      }
  
      pub fn pan(&mut self, dx: f32, dy: f32) {
-@@ -1436,7 +1453,9 @@ impl MobileView {
+@@ -1436,16 +1484,18 @@ impl MobileView {
          let widest = self.layout.sizes.iter().map(|s| s.w).fold(1., f32::max);
          let [top, right, bottom, left] = self.view_insets();
          self.fit = ((self.viewport[0] - 16. - right - left).max(1.) / widest).clamp(0.01, 8.);
@@ -1099,7 +1799,27 @@ index 2ada37e..9f841f8 100644
          self.layout = Layout::new(self.layout.sizes.clone(), z, self.viewport, self.scale);
          // Reserve just the leading and trailing gutters. Pages scroll under the bars;
          // hiding the chrome never shifts text out from under a finger.
-@@ -1641,7 +1660,7 @@ impl MobileView {
+         if let Some(&first) = self.layout.tops.first() {
+             let strip = if self.horizontal_tabs() { 48. } else { 0. };
+             let header = if self.sheet == Some(Sheet::Find) {
+-                128.
++                self.head() + 76.
+             } else {
+-                64.
++                self.head() + 12.
+             } + strip;
+             let lead = ((header + top - first).max(0.) * self.scale).round() / self.scale;
+             for y in self
+@@ -1457,7 +1507,7 @@ impl MobileView {
+             {
+                 *y += lead;
+             }
+-            let dock = if self.viewport[0] - right - left >= 680. {
++            let dock = if self.side().is_some() || self.viewport[0] - right - left >= 680. {
+                 68.
+             } else {
+                 124.
+@@ -1641,7 +1691,7 @@ impl MobileView {
                      self.show(Some(Sheet::Note));
                      return;
                  }
@@ -1108,6 +1828,15 @@ index 2ada37e..9f841f8 100644
                      self.chrome = !self.chrome;
                  }
              }
+@@ -1662,6 +1712,8 @@ impl MobileView {
+             self.tool = None;
+             self.selection = None;
+             self.sign.pending = None;
++        } else if self.single {
++            // The host closes the document.
+         } else if self.dirty() {
+             self.show(Some(Sheet::Close));
+         } else {
 diff --git a/crates/mobile-view/src/markup.rs b/crates/mobile-view/src/markup.rs
 index 82929a1..96452c6 100644
 --- a/crates/mobile-view/src/markup.rs
@@ -1158,29 +1887,66 @@ index 82929a1..96452c6 100644
          }
          self.stroke.clear();
          Ok(())
+diff --git a/crates/mobile-view/src/navigation.rs b/crates/mobile-view/src/navigation.rs
+index ec7dedc..2f443bf 100644
+--- a/crates/mobile-view/src/navigation.rs
++++ b/crates/mobile-view/src/navigation.rs
+@@ -74,7 +74,7 @@ impl MobileView {
+                 self.goto(page);
+                 if let Some(top) = top {
+                     let at = self.layout.to_view(page, Point::new(0.0, top));
+-                    self.scroll[1] = (at.y - 64.0 - self.insets[0]).max(0.0);
++                    self.scroll[1] = (at.y - self.head() - 12. - self.insets[0]).max(0.0);
+                     self.pan(0., 0.);
+                 }
+                 true
 diff --git a/crates/mobile-view/src/ui.rs b/crates/mobile-view/src/ui.rs
-index b5154f7..824dacf 100644
+index b5154f7..1a177bf 100644
 --- a/crates/mobile-view/src/ui.rs
 +++ b/crates/mobile-view/src/ui.rs
-@@ -5,6 +5,8 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
+@@ -5,6 +5,10 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
  use std::marker::PhantomData;
  
  mod bars;
++pub use bars::Side;
++pub(crate) use bars::{BESIDE, covered};
 +#[cfg(test)]
 +pub(crate) use bars::placed;
  mod forms;
  mod loupe;
  mod ocr;
-@@ -76,7 +78,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -76,7 +80,8 @@ impl<H: Host> Ui<'_, H> {
                  root = match s.sheet {
                      // A compact IME editor owns the top row, including its own Close action.
                      Some(Sheet::Find | Sheet::Input | Sheet::Sign) if compact => root,
 -                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false, false)),
++                    Some(Sheet::Find | Sheet::Input) if s.side().is_some() => self.side_done(root),
 +                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false)),
                      _ => self.bars(root, doc.page_count()),
                  };
                  if s.shows_readonly_notice() && !top_sheet {
-@@ -346,6 +348,9 @@ impl<H: Host> Ui<'_, H> {
+@@ -94,7 +99,7 @@ impl<H: Host> Ui<'_, H> {
+         let toast = s.whats_new.notice && !s.whats_new.open && s.sheet.is_none();
+         if message.is_some() || recognition.is_some() {
+             let [_, right, bottom, left] = s.view_insets();
+-            let width = (w - left - right - 32.).clamp(1., 560.);
++            let width = (w - left - right - 32. - s.beside()).clamp(1., 560.);
+             let above_dock = if s.doc.is_some() && !opening && s.chrome && s.tool.is_none() && !s.reading {
+                 136.
+             } else {
+@@ -193,9 +198,9 @@ impl<H: Host> Ui<'_, H> {
+         let k = self.k;
+         let [w, h] = s.viewport;
+         let [top, right, _, left] = s.view_insets();
+-        let width = (w - left - right - 32.).clamp(1., 560.);
++        let width = (w - left - right - 32. - s.beside()).clamp(1., 560.);
+         let strip = if s.horizontal_tabs() && !matches!(s.sheet, Some(Sheet::Find | Sheet::Input | Sheet::Sign)) { 48. } else { 0. };
+-        let y = top + if h < 440. { 48. } else { 56. } + strip + 8.;
++        let y = top + if s.side().is_some() { 0. } else if h < 440. { 48. } else { 56. } + strip + 8.;
+         let mut notice = row()
+             .key("mobile-readonly-notice")
+             .absolute(left + (w - left - right - width) / 2., y)
+@@ -346,6 +351,9 @@ impl<H: Host> Ui<'_, H> {
                      TouchPhase::Cancelled => Phase::Cancel,
                  };
                  let s = host.mobile();
@@ -1190,7 +1956,7 @@ index b5154f7..824dacf 100644
                  let before = (s.visible(), s.page());
                  s.touch(phase, e.id, Point::new(e.x, e.y), e.time);
                  if phase == Phase::Move && s.gesture.panning() && s.live_pan(before.0, before.1) {
-@@ -364,7 +369,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -364,7 +372,11 @@ impl<H: Host> Ui<'_, H> {
                      rune::Phase::Up if d.cancelled => Phase::Cancel,
                      rune::Phase::Up => Phase::End,
                  };
@@ -1203,7 +1969,7 @@ index b5154f7..824dacf 100644
                  tx.wake_after(std::time::Duration::ZERO);
              });
          let z = s.zoom();
-@@ -389,9 +398,17 @@ impl<H: Host> Ui<'_, H> {
+@@ -389,9 +401,17 @@ impl<H: Host> Ui<'_, H> {
                  };
                  page = page.child(hit);
              }
@@ -1223,7 +1989,7 @@ index b5154f7..824dacf 100644
                  rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height())
              };
              let mark = |t: Tool, r: Rect, ink: Color| match t {
-@@ -410,7 +427,8 @@ impl<H: Host> Ui<'_, H> {
+@@ -410,7 +430,8 @@ impl<H: Host> Ui<'_, H> {
                              page = page.child(mark(*tool, *r, *ink));
                          }
                      }
@@ -1233,7 +1999,7 @@ index b5154f7..824dacf 100644
                  }
              }
              for r in s.selected_rects_on_page(i) {
-@@ -437,7 +455,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -437,7 +458,7 @@ impl<H: Host> Ui<'_, H> {
              }
              if i == s.target.0 && s.stroke.len() > 1 {
                  let ink = if s.tool == Some(Tool::Signature) { rune_theme_opencode::scale("blue", night, 11) } else { s.swatch(Tool::Ink).paint() };
@@ -1243,10 +2009,10 @@ index b5154f7..824dacf 100644
              canvas = canvas.child(self.committed(page, i, z));
          }
 diff --git a/crates/mobile-view/src/ui/bars.rs b/crates/mobile-view/src/ui/bars.rs
-index bb3f897..9e135d1 100644
+index bb3f897..c1e397c 100644
 --- a/crates/mobile-view/src/ui/bars.rs
 +++ b/crates/mobile-view/src/ui/bars.rs
-@@ -8,19 +8,53 @@ pub(super) static PAGES: Icon = Icon {
+@@ -8,19 +8,124 @@ pub(super) static PAGES: Icon = Icon {
  
  type DockAction = (&'static str, &'static Icon, fn(&mut MobileView));
  
@@ -1257,8 +2023,6 @@ index bb3f897..9e135d1 100644
 -        actions.push((t::mobile_draw(), &icons::INK, |s| s.select_tool(Tool::Ink)));
 -        actions.push((t::mobile_sign(), &icons::SIGN, MobileView::sign));
 -        actions.push((t::mobile_add(), &ic::PLUS, |s| s.show(Some(Sheet::Tools))));
--    }
--    actions
 +/// What the bars hold, in order, unless a host says otherwise (`MobileView::bar`).
 +const BAR: [&str; 8] = ["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"];
 +/// Those that stay in the top bar where the rest have a dock of their own, and while a tool is out.
@@ -1278,6 +2042,8 @@ index bb3f897..9e135d1 100644
 +        "underline" => (t::mobile_underline(), &icons::UNDERLINE, |s| s.select_tool(Tool::Underline)),
 +        "strikeout" => (t::mobile_strike_through(), &icons::STRIKE, |s| s.select_tool(Tool::Strikeout)),
 +        "draw" => (t::mobile_draw(), &icons::INK, |s| s.select_tool(Tool::Ink)),
++        "shapes" if s.single => ("Shapes", &host_tools::SHAPES, |s| s.host_shape("shape")),
++        "tools" if s.single => (t::all_tools().trim_end_matches('…'), &host_tools::ALL, MobileView::host_toolbox),
 +        "note" => (t::markup_note(), &ic::COMMENT, |s| s.select_tool(Tool::Note)),
 +        "text" => (t::text_box(), &ic::OUTLINE_TEXT, |s| s.select_tool(Tool::AddText)),
 +        "edit-text" => (t::mobile_edit_text(), &ic::PENCIL_LINE, |s| s.select_tool(Tool::EditText)),
@@ -1288,18 +2054,88 @@ index bb3f897..9e135d1 100644
 +    })
 +}
 +
-+/// The bars' buttons: in the top bar, and in the dock at the foot where the view is too narrow for
++/// Where a host has the bar as a pill floating at a side of the page, instead of across the top.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum Side {
++    Left,
++    Right,
++}
++impl Side {
++    /// `None`, the bar across the top, for anything else.
++    pub fn parse(s: &str) -> Option<Side> {
++        match s {
++            "left" => Some(Side::Left),
++            "right" => Some(Side::Right),
++            _ => None,
++        }
+     }
+-    actions
++}
++/// The pill's width, and how far it stays from the edges.
++const PILL: f32 = 56.;
++const GAP: f32 = 12.;
++/// What a side pill takes from the width beside it.
++pub(crate) const BESIDE: f32 = PILL + 2. * GAP;
++/// The room at the foot for the scrubber, a tool's controls and the host's pen menu.
++const FOOT: f32 = 76.;
++
++/// The tool a button takes out.
++fn tool_of(id: &str) -> Option<Tool> {
++    Some(match id {
++        "highlight" => Tool::Highlight,
++        "underline" => Tool::Underline,
++        "strikeout" => Tool::Strikeout,
++        "draw" => Tool::Ink,
++        "note" => Tool::Note,
++        "text" => Tool::AddText,
++        "edit-text" => Tool::EditText,
++        "stamp" => Tool::Stamp,
++        "sign" => Tool::Signature,
++        _ => return None,
++    })
++}
++
++/// The side pill's buttons, before Aa (while reading) and ⋯.
++fn side_buttons(s: &MobileView) -> Vec<&str> {
++    placed(s).0.into_iter().filter(|id| !s.reading || (*id != "read" && ENDS.contains(id))).collect()
++}
++
++/// From where to where the side pill may reach.
++fn side_room(s: &MobileView) -> (f32, f32) {
++    let [top, _, bottom, _] = s.view_insets();
++    (top + GAP, s.viewport[1] - bottom - FOOT)
++}
++
++/// What the bars cover for a pen that draws below them: x, y, width and height. The foot is the host's.
++pub(crate) fn covered(s: &MobileView) -> [f32; 4] {
++    let [w, h] = s.viewport;
++    let Some(side) = s.side() else { return [0., 0., w, 64.] };
++    if !s.chrome {
++        return [0.; 4];
++    }
++    let [_, right, _, left] = s.view_insets();
++    let (from, to) = side_room(s);
++    let height = (side_buttons(s).len() + 1 + usize::from(s.reading)) as f32 * 48. + 8.;
++    let x = if side == Side::Left { left + GAP } else { w - right - GAP - PILL };
++    [x, from + ((to - from - height) / 2.).max(0.), PILL, height.min(h)]
++}
++
++/// The bars' buttons: in the top bar or the side pill, and in the dock at the foot where the view is too narrow for
 +/// one bar (`wide`). Those there is no room for are left to ⋯.
 +pub(crate) fn placed(s: &MobileView) -> (Vec<&str>, Vec<&str>) {
 +    let [_, right, _, left] = s.view_insets();
 +    let width = s.viewport[0] - left - right;
-+    let wide = width >= 680.;
++    let side = s.side().is_some();
++    let wide = side || width >= 680.;
 +    let own: Vec<&str> = s.bar.as_ref().map_or_else(|| BAR.to_vec(), |b| b.iter().map(String::as_str).collect());
 +    let known = own.into_iter().filter(|id| *id == "undo" || action(s, id).is_some());
 +    let (mut top, mut dock): (Vec<&str>, Vec<&str>) = known.partition(|id| wide || ENDS.contains(id));
 +    // Back, ⋯ and some of the name keep their room, and the scrubber where it shares the bar.
 +    let scrubber = if width >= 720. && s.viewport[1] < 440. { 226. } else { 0. };
-+    top.truncate((((width - 96. - 120. - scrubber) / 48.).floor() as usize).max(3));
++    let (from, to) = side_room(s);
++    // The side pill keeps room for ⋯.
++    let most = if side { (to - from - 56.) / 48. } else { ((width - 96. - 120. - scrubber) / 48.).floor().max(3.) };
++    top.truncate(most.max(0.) as usize);
 +    dock.truncate((((width - 32.).min(528.) - 8.) / 48.).floor() as usize);
 +    (top, dock)
  }
@@ -1310,7 +2146,17 @@ index bb3f897..9e135d1 100644
          let s = self.s;
          let k = self.k;
          let [w, h] = s.viewport;
-@@ -48,23 +82,20 @@ impl<H: Host> Ui<'_, H> {
+@@ -33,7 +138,8 @@ impl<H: Host> Ui<'_, H> {
+             .pr(right)
+             .fill(k.c.bg_base)
+             .center_y()
+-            .child(self.glyph(t::back(), &ic::ARROW_LEFT, MobileView::back).key("mobile-back"))
++            // A host has its own ways back, and Darkline's Home has nothing to offer there.
++            .child(if s.single { el().w(16.) } else { self.glyph(t::back(), &ic::ARROW_LEFT, MobileView::back).key("mobile-back") })
+             .child(text(s.name.clone()).font(k.ty.ui_medium).color(k.c.text_base).shrink().min_w(0.).truncate_middle());
+         if s.dirty() {
+             bar = bar.child(el().w(5.)).child(el().size(7., 7.).radius(3.5).fill(k.c.bg_accent));
+@@ -48,23 +154,64 @@ impl<H: Host> Ui<'_, H> {
          if inline_pages {
              bar = bar.child(self.scrubber(s.layout.len(), (w - left - right - 560.).clamp(136., 210.)).0);
          }
@@ -1341,23 +2187,74 @@ index bb3f897..9e135d1 100644
 -        bar.child(self.glyph(t::find(), &ic::MAGNIFYING_GLASS, |s| s.show(Some(Sheet::Find))).key("mobile-find"))
 -            .child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
 +        bar.child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
++    }
++
++    /// The top bar's buttons as a pill beside the page. Unlike the bar it keeps them all while a tool is out,
++    /// so that nothing moves and one tap changes the tool.
++    fn side_pill(&self) -> El {
++        let s = self.s;
++        let k = self.k;
++        let [x, y, w, h] = covered(s);
++        let mut pill = col().key("mobile-side").absolute(x, y).size(w, h).padding(4.).radius(w / 2.).fill(k.c.bg_base).border(1., k.c.border_base);
++        if s.reading {
++            pill = pill.child(self.word("Aa", |s| s.show(Some(Sheet::Read))).w(48.).px(0.));
++        }
++        for id in side_buttons(s) {
++            let Some((name, glyph, act)) = action(s, id) else {
++                // Undo with nothing to undo keeps its place.
++                let idle = icon(&icons::UNDO, 22.).color(k.c.icon_base.alpha(0.3));
++                pill = pill.child(self.button(t::undo(), |_| {}).disabled(true).child(idle));
++                continue;
++            };
++            let mut button = if s.tool.is_some() && s.tool == tool_of(id) {
++                self.button(name, act).w(48.).radius(24.).fill(k.c.bg_accent.alpha(0.14)).child(icon(glyph, 22.).color(k.c.icon_accent))
++            } else {
++                self.glyph(name, glyph, act)
++            };
++            if id == "find" {
++                button = button.key("mobile-find");
++            }
++            pill = pill.child(button);
++        }
++        let mut more = self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more");
++        if s.dirty() {
++            more = more.child(el().absolute(35., 8.).size(7., 7.).radius(3.5).fill(k.c.bg_accent));
++        }
++        pill.child(more)
++    }
++
++    /// Beside a side pill there is no bar to hold a form field's Done.
++    pub(super) fn side_done(&self, root: El) -> El {
++        let s = self.s;
++        if s.field.is_none() {
++            return root;
++        }
++        let [top, right, _, _] = s.view_insets();
++        root.child(self.primary(t::done(), MobileView::finish_form_input).key("form-done").pin(None, Some(right + GAP), Some(top + 8.), None))
      }
  
      fn scrubber(&self, n: usize, width: f32) -> (El, f32) {
-@@ -112,7 +143,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -110,9 +257,10 @@ impl<H: Host> Ui<'_, H> {
+         let [w, h] = s.viewport;
+         let [top, right, bottom, left] = s.view_insets();
          let width = w - left - right;
-         let wide = width >= 680.;
-         let inline_pages = width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
+-        let wide = width >= 680.;
+-        let inline_pages = width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
 -        root = root.child(self.top_bar(wide, inline_pages));
-+        root = root.child(self.top_bar(inline_pages));
++        let side = s.side().is_some();
++        let wide = side || width >= 680.;
++        let inline_pages = !side && width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
++        root = root.child(if side { self.side_pill() } else { self.top_bar(inline_pages) });
          let pill = |y: f32, width: f32| {
              row()
                  .absolute(left + (w - left - right - width) / 2., y)
-@@ -131,8 +162,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -130,9 +278,12 @@ impl<H: Host> Ui<'_, H> {
+             && !s.marking()
              && let Some([a, b]) = s.handle_points()
          {
-             let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
+-            let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
 -            let mut actions = pill(y, width.min(360.)).key("selection-actions");
++            let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + s.head() + 4., (h - 64. - bottom).max(top + s.head() + 4.));
 +            let mut actions = pill(y, width.min(if s.single { 408. } else { 360. })).key("selection-actions");
              let editable = s.is_editable();
 +            if editable && s.single {
@@ -1366,7 +2263,7 @@ index bb3f897..9e135d1 100644
              if editable {
                  for (name, glyph, tool) in [
                      (t::mobile_highlight(), &icons::HIGHLIGHT, Tool::Highlight),
-@@ -145,7 +179,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -145,7 +296,7 @@ impl<H: Host> Ui<'_, H> {
                  }
              }
              actions = actions.child(self.glyph(t::copy(), &ic::COPY, MobileView::copy).grow(1.));
@@ -1375,7 +2272,7 @@ index bb3f897..9e135d1 100644
                  actions = actions.child(
                      self.button(t::mobile_colour(), |s| s.show(Some(Sheet::Colour)))
                          .w(48.)
-@@ -169,7 +203,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -169,7 +320,7 @@ impl<H: Host> Ui<'_, H> {
                      .child(self.primary(t::done(), MobileView::back)),
              );
          }
@@ -1384,7 +2281,7 @@ index bb3f897..9e135d1 100644
              let mut controls = pill(y, (width - 32.).min(400.)).key("active-tool");
              if matches!(t, Tool::Highlight | Tool::Underline | Tool::Strikeout) {
                  for (mark, glyph) in [(Tool::Highlight, &icons::HIGHLIGHT), (Tool::Underline, &icons::UNDERLINE), (Tool::Strikeout, &icons::STRIKE)] {
-@@ -199,7 +233,10 @@ impl<H: Host> Ui<'_, H> {
+@@ -199,7 +350,10 @@ impl<H: Host> Ui<'_, H> {
          }
          let dock_width = (width - 32.).min(528.);
          let mut dock = pill(y - 4., dock_width).h(60.).radius(30.).key("mobile-dock");
@@ -1396,8 +2293,30 @@ index bb3f897..9e135d1 100644
          let labels = actions.iter().all(|(name, _, _)| {
              rune::text::measure(name, &[], k.ty.small, None).0.ceil() + 4. <= (dock_width - 8.) / actions.len() as f32
          });
+diff --git a/crates/mobile-view/src/ui/reading.rs b/crates/mobile-view/src/ui/reading.rs
+index 9c1ccc1..971497e 100644
+--- a/crates/mobile-view/src/ui/reading.rs
++++ b/crates/mobile-view/src/ui/reading.rs
+@@ -52,7 +52,7 @@ impl<H: Host> Ui<'_, H> {
+             f
+         };
+         let [w, h] = s.viewport;
+-        let toolbar = if s.viewport[1] < 440. { 48. } else { 56. };
++        let toolbar = if s.side().is_some() { 12. } else if s.viewport[1] < 440. { 48. } else { 56. };
+         let tabs = if s.horizontal_tabs() { 48. } else { 0. };
+         let top_pad = s.view_insets()[0] + if s.chrome { toolbar + tabs } else { 12. };
+         let bottom_pad = if s.chrome { 80. + s.view_insets()[2] } else { 24. + s.view_insets()[2] };
+@@ -70,7 +70,7 @@ impl<H: Host> Ui<'_, H> {
+             .child(el().h(top_pad));
+         // A comfortable line: about 36 ems, at most 680 points, centred with 18 points at the sides.
+         let measure = (em * 36.).min(680.).round().max(1.);
+-        let width = (w - s.view_insets()[1] - s.view_insets()[3] - 36.).clamp(1., measure);
++        let width = (w - s.view_insets()[1] - s.view_insets()[3] - 36. - s.beside()).clamp(1., measure);
+         let mut content = col().w(width).max_w(width).shrink().min_w(0.);
+         let mut empty = true;
+         if let Some(ReadingPage { id, page: p, blocks, .. }) = &s.flow
 diff --git a/crates/mobile-view/src/ui/sheets.rs b/crates/mobile-view/src/ui/sheets.rs
-index 57d6d5a..d51bd64 100644
+index 57d6d5a..3574b33 100644
 --- a/crates/mobile-view/src/ui/sheets.rs
 +++ b/crates/mobile-view/src/ui/sheets.rs
 @@ -15,7 +15,7 @@ static BOOKMARK: Icon = Icon {
@@ -1409,7 +2328,33 @@ index 57d6d5a..d51bd64 100644
      name: "stamp",
      view: 16.0,
      body: r#"<path d="M6.5 8.5V6.8C6.5 6 5.5 5.5 5.5 4C5.5 2.9 6.6 2 8 2C9.4 2 10.5 2.9 10.5 4C10.5 5.5 9.5 6 9.5 6.8V8.5M2.5 11.5V10C2.5 9.2 3.2 8.5 4 8.5H12C12.8 8.5 13.5 9.2 13.5 10V11.5H2.5ZM3.5 13.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"#,
-@@ -807,6 +807,18 @@ impl<H: Host> Ui<'_, H> {
+@@ -607,7 +607,7 @@ impl<H: Host> Ui<'_, H> {
+             let find_w = (width - 16.).clamp(1., 560.);
+             let find_x = left + (w - left - right - find_w) / 2.;
+             let compact = available < 140.;
+-            let field_y = if available < 240. { top } else { top + if h < 440. { 48. } else { 56. } };
++            let field_y = if available < 240. || s.side().is_some() { top } else { top + if h < 440. { 48. } else { 56. } };
+             let field = row()
+                 .absolute(find_x, field_y + if compact { 0. } else { 4. })
+                 .size(find_w, if compact { available.clamp(1., 56.) } else { 56. })
+@@ -800,6 +800,16 @@ impl<H: Host> Ui<'_, H> {
+                         (Tool::Stamp, &STAMP),
+                     ] {
+                         items.push(self.menu_row(tool_name(tool), glyph, move |s| s.select_tool(tool)));
++                        if tool == Tool::Ink && s.single {
++                            for (name, glyph, id) in [
++                                (t::markup_line(), &host_tools::LINE, "line"),
++                                (t::markup_arrow(), &host_tools::ARROW, "arrow"),
++                                (t::markup_rectangle(), &host_tools::RECT, "rect"),
++                                (t::markup_ellipse(), &host_tools::ELLIPSE, "ellipse"),
++                            ] {
++                                items.push(self.menu_row(name, glyph, move |s| s.host_shape(id)));
++                            }
++                        }
+                     }
+                     items.push(self.menu_row(t::mobile_sign(), &icons::SIGN, MobileView::sign));
+                     rule(&mut items);
+@@ -807,6 +817,18 @@ impl<H: Host> Ui<'_, H> {
                  }
              }
              More => {
@@ -1428,7 +2373,7 @@ index 57d6d5a..d51bd64 100644
                  if s.is_editable() && s.edit.as_ref().is_some_and(EditDoc::can_redo) {
                      items.push(self.menu_row(t::redo(), &icons::REDO, |s| {
                          s.redo();
-@@ -816,7 +828,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -816,7 +838,7 @@ impl<H: Host> Ui<'_, H> {
                  if s.is_editable() {
                      items.push(self.menu_row(t::save(), &ic::DOWNLOAD, |s| s.show(Some(Save))));
                  }
@@ -1437,6 +2382,16 @@ index 57d6d5a..d51bd64 100644
                  if !s.reading {
                      let current = match s.page_theme_override() {
                          None => t::page_appearance_use_default(),
+@@ -863,6 +885,9 @@ impl<H: Host> Ui<'_, H> {
+                     rule(&mut items);
+                     items.push(self.menu_row(t::scope_tool(), &ic::PENCIL_LINE, |s| s.show(Some(Tools))));
+                     items.push(self.menu_row(t::web_arrange_pages(), &ic::OUTLINE_SLIDERS, |s| s.show(Some(Arrange))));
++                    if s.single {
++                        items.push(self.menu_row(t::all_tools(), &host_tools::ALL, MobileView::host_toolbox));
++                    }
+                 }
+                 rule(&mut items);
+                 if s.can_convert_to_pdf() {
 diff --git a/crates/ops/src/edit/annots.rs b/crates/ops/src/edit/annots.rs
 index b713e1d..396e389 100644
 --- a/crates/ops/src/edit/annots.rs

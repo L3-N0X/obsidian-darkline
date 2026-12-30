@@ -140,6 +140,34 @@ if (line) {
 await run("window.__dlLog = []");
 await run(`${VIEW}.contentEl.querySelector('.dl-pen [aria-label="Undo"]').click()`);
 is("undo is saved too", await until(`window.__dlLog.some((x) => x.ev === "save")`));
+
+// With the toolbar floating at the side, the pen writes where the bar was and still presses its buttons.
+await run(`(() => {
+  app.plugins.plugins["darkline-pdf"].settings.toolbar = "right";
+  ${VIEW}.showButtons();
+})()`);
+await sleep(700);
+await run("window.__dlLog = []");
+const had = inks(await read()).length;
+const frame = JSON.parse(await run(`JSON.stringify(${VIEW}.frame.getBoundingClientRect())`));
+await pen([250, frame.y + 30], [550, frame.y + 30]);
+is("the pen writes at the very top", await until(`window.__dlLog.some((x) => x.ev === "save")`));
+await sleep(500);
+const more = inks(await read()).length;
+is("one line there", more === had + 1, `${had} > ${more}`);
+const draw = JSON.parse(
+  await run(`(() => {
+    const named = (b) => b.getAttribute("aria-label") === "Draw";
+    const b = [...${VIEW}.frame.contentDocument.querySelectorAll("button")].find(named);
+    return JSON.stringify(b.getBoundingClientRect());
+  })()`),
+);
+const spot = [frame.x + draw.x + 24, frame.y + draw.y + 24];
+await pen(spot, spot);
+is(
+  "the pen presses the floating buttons",
+  await until(`!${VIEW}.contentEl.querySelector(".dl-pen").isShown()`),
+);
 is("no errors", !(await run(`window.__dlLog.some((x) => /error|reject/.test(x.ev))`)));
 console.log(bad ? `FAILED ${bad}` : "ALL PASS");
 process.exit(bad ? 1 : 0);

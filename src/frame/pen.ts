@@ -1,7 +1,10 @@
-// The pen: drawn here on its own canvas the moment it moves, handed to Darkline once it rests.
+// The pen: drawn here on its own canvas the moment it moves, handed to Darkline once it rests. A finger
+// draws too until a pen has been seen, and so does a mouse.
 // Darkline redraws a page for every change, far too slow to do between two letters.
 import { fromHex } from "../color";
+import type { Shape } from "../pen-settings";
 import type { PenState } from "../types";
+import { fake } from "./host";
 
 /** x and y in the page's points, and how much of its width the line has there. */
 type Point = [x: number, y: number, width: number];
@@ -18,6 +21,10 @@ interface Stroke {
   erase: boolean;
   /** A highlighter's line: see-through, the same width all along. */
   even: boolean;
+  /** Drawn by something that doesn't feel pressure. */
+  steady: boolean;
+  /** From the first of its points to the last. */
+  shape?: Shape;
   color: string;
   opacity: number;
   width: number;
@@ -31,11 +38,13 @@ type Sample = Pick<PointerEvent, "clientX" | "clientY" | "pressure">;
 
 /** What Darkline is told (embed.rs in patches/darkline.patch). */
 const Op = { ink: 0, erase: 1, undo: 2, redo: 3, done: 4, first: 5 };
+const SHAPE: Record<Shape, number> = { line: 6, arrow: 7, rect: 8, ellipse: 9 };
 
 const H = globalThis.__DL_HOST,
   REST = 2500,
-  LONGEST = 20000,
-  HEADER = 64;
+  LONGEST = 20000;
+/** What Darkline's toolbar covers: x, y, width and height. The pen presses its buttons there. */
+let bars = [0, 0, 0, 0];
 const view = { on: false, undo: false, redo: false };
 let pending: Stroke[] = [],
   undone: Stroke[] = [],
@@ -141,8 +150,36 @@ function whole(s: Stroke) {
   g.lineTo(l[0], l[1]);
   g.stroke();
 }
+// As the PDF will show it (outline in host_ink.rs).
+function figure(s: Stroke) {
+  const [x0, y0] = s.pts[0],
+    [x1, y1] = s.pts[s.pts.length - 1];
+  g.strokeStyle = s.style;
+  g.lineWidth = s.width;
+  g.beginPath();
+  if (s.shape === "rect") g.rect(x0, y0, x1 - x0, y1 - y0);
+  else if (s.shape === "ellipse")
+    g.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, 0, 0, 7);
+  else {
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+  }
+  if (s.shape === "arrow" && (x0 !== x1 || y0 !== y1)) {
+    const back = Math.atan2(y0 - y1, x0 - x1),
+      length = Math.max(8, s.width * 4);
+    const wing = (by: number): [number, number] => [
+      x1 + length * Math.cos(back + by),
+      y1 + length * Math.sin(back + by),
+    ];
+    g.moveTo(...wing(Math.PI / 6));
+    g.lineTo(x1, y1);
+    g.lineTo(...wing(-Math.PI / 6));
+  }
+  g.stroke();
+}
 function draw(s: Stroke) {
   on_page(s, () => {
+    if (s.shape) return figure(s);
     if (s.even) return whole(s);
     const p = s.pts;
     for (let i = 0; i < p.length; i++)
@@ -155,8 +192,10 @@ function repaint() {
   g.clearRect(0, 0, cv.width, cv.height);
   g.save();
   g.beginPath();
-  g.rect(0, HEADER * dpr, cv.width, cv.height);
-  g.clip(); // not over the top bar
+  g.rect(0, 0, cv.width, cv.height);
+  const [x, y, w, h] = bars.map((v) => v * dpr);
+  g.roundRect(x, y, w, h, w < h ? w / 2 : 0);
+  g.clip("evenodd"); // not over the toolbar
   for (const s of [...sent, ...pending]) draw(s);
   if (cur && !cur.erase) draw(cur);
   g.restore();
@@ -201,11 +240,13 @@ function flush() {
   clearTimeout(timer);
   if (!pending.length) return;
   for (const s of pending)
-    op(
-      Op.ink,
-      s,
-      flat(s).map((p) => [p[0], p[1], s.even ? 1 : Math.min(0.999, p[2])]),
-    );
+    if (s.shape) op(SHAPE[s.shape], s, [s.pts[0], s.pts[s.pts.length - 1]]);
+    else
+      op(
+        Op.ink,
+        s,
+        flat(s).map((p) => [p[0], p[1], s.even || s.steady ? 1 : Math.min(0.999, p[2])]),
+      );
   sent.push(...pending);
   pending = [];
   undone = [];
@@ -252,6 +293,7 @@ H.inkView = (v) => {
   const on = v[0] === 1;
   if (on) canvas();
   if (view.on && !on) flush();
+  bars = Array.from(v).slice(3, 7);
   Object.assign(view, { on, undo: v[1] === 1, redo: v[2] === 1 });
   tell();
 };
@@ -292,13 +334,17 @@ const press = (p: number) => 1 + (0.3 + 0.7 * Math.min(1, Math.max(0, p)) ** 0.8
 function add(cur: Stroke, e: Sample) {
   const at = cur.at,
     x = (e.clientX - at.x) / cur.z,
-    y = (e.clientY - at.y) / cur.z,
-    l = cur.pts[cur.pts.length - 1],
+    y = (e.clientY - at.y) / cur.z;
+  if (cur.shape) {
+    cur.pts[1] = [x, y, 1];
+    return;
+  }
+  const l = cur.pts[cur.pts.length - 1],
     k = 0.7;
   const p: Point = [
     l[0] + (x - l[0]) * k,
     l[1] + (y - l[1]) * k,
-    e.pressure > 0 ? l[2] + (press(e.pressure) - l[2]) * 0.4 : l[2],
+    e.pressure > 0 && !cur.steady ? l[2] + (press(e.pressure) - l[2]) * 0.4 : l[2],
   ];
   if (Math.hypot(p[0] - l[0], p[1] - l[1]) * cur.z < 0.35) return;
   cur.pts.push(p);
@@ -331,7 +377,7 @@ function take(cur: Stroke, list: PointerEvent[], x: number, y: number) {
     cur.t = s.timeStamp;
     add(cur, { clientX: s.clientX - x, clientY: s.clientY - y, pressure: s.pressure });
   }
-  if (cur.even && !cur.erase) repaint();
+  if ((cur.even || cur.shape) && !cur.erase) repaint();
 }
 function ahead(cur: Stroke, e: PointerEvent) {
   const c = samples(e);
@@ -350,20 +396,42 @@ const raw = "onpointerrawupdate" in globalThis;
 const on = (type: string, f: (e: PointerEvent) => void) =>
   addEventListener(type, f as EventListener, { capture: true, passive: false });
 /** The stroke this event belongs to, if it is the pen that draws. */
-const mine = (e: PointerEvent) =>
-  cur && e.pointerId === cur.id && e.pointerType === "pen" && !e.__dl ? cur : null;
+const mine = (e: PointerEvent) => (cur && e.pointerId === cur.id && !e.__dl ? cur : null);
 const eat = (e: PointerEvent) => {
   e.preventDefault();
   e.stopImmediatePropagation();
 };
+/** Whether one of Darkline's own buttons is there: they have elements of their own over its canvas. */
+const button = (e: PointerEvent) =>
+  [...document.querySelectorAll("button,[role=button],[role=slider]")].some((b) => {
+    const r = b.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+const covered = (e: PointerEvent) => {
+  const [x, y, w, h] = bars;
+  return e.clientX >= x && e.clientX < x + w && e.clientY >= y && e.clientY < y + h;
+};
+/** Where the finger that draws came down: with a second one it was the start of a pinch. */
+let first: PointerEvent | null = null;
+function pinch() {
+  const s = cur!,
+    at = s.pts[s.pts.length - 1];
+  cur = null;
+  repaint();
+  fake("pointerdown", first!);
+  fake("pointermove", first!, { clientX: s.at.x + at[0] * s.z, clientY: s.at.y + at[1] * s.z });
+}
 on("pointerdown", (e) => {
   if (e.__dl) return;
-  if (e.pointerType === "touch") {
+  const { pointerType: type } = e;
+  if (type === "touch" && (!view.on || H.penDown || cur)) {
+    if (cur?.steady) pinch();
     if (pending.length) later();
     return;
   }
-  if (e.pointerType !== "pen" || !view.on) return;
-  if (e.clientY < HEADER) {
+  if (!view.on || (type !== "pen" && (e.button !== 0 || button(e)))) return;
+  if (cur) return;
+  if (covered(e)) {
     flush();
     return;
   }
@@ -377,28 +445,41 @@ on("pointerdown", (e) => {
   const at = place.pages.get(page)!,
     z = place.z;
   const erase = pen.tool === "erase" || (e.buttons & 34) !== 0,
-    even = pen.tool === "mark";
+    even = pen.tool === "mark",
+    steady = type !== "pen",
+    shape = pen.tool === "shape" && !erase ? pen.shape : undefined;
   if (erase) flush();
   const color = pen.color[even ? "mark" : "pen"],
     opacity = even ? HL : 1,
+    width = pen.width[erase ? "erase" : pen.tool],
     [r, gr, b] = fromHex(color).map((v) => Math.round(v * 255));
   early = null;
+  first = e;
+  const x = (e.clientX - at.x) / z,
+    y = (e.clientY - at.y) / z;
   cur = {
     t: e.timeStamp,
     id: e.pointerId,
     erase,
     even,
+    steady,
+    shape,
     color,
     opacity,
-    width: pen.width[erase ? "erase" : even ? "mark" : "pen"] / (erase ? 2 : 1),
+    width: erase ? width / 2 : width,
     style: `rgba(${r},${gr},${b},${opacity})`,
     page,
     at,
     z,
-    pts: [[(e.clientX - at.x) / z, (e.clientY - at.y) / z, press(e.pressure)]],
+    pts: shape
+      ? [
+          [x, y, 1],
+          [x, y, 1],
+        ]
+      : [[x, y, steady ? 1 : press(e.pressure)]],
   };
   if (!pending.length) since = performance.now();
-  if (!H.penDown) {
+  if (!steady && !H.penDown) {
     H.penDown = true;
     op(Op.first);
     wake();
@@ -408,7 +489,7 @@ if (raw)
   on("pointerrawupdate", (e) => {
     const s = mine(e);
     if (s) {
-      ahead(s, e);
+      if (!s.steady) ahead(s, e);
       e.stopImmediatePropagation();
     }
   });
@@ -434,8 +515,15 @@ for (const t of ["pointerup", "pointercancel"])
       repaint();
       return;
     }
+    // A shape has to be dragged out; a finger the system took away drew nothing.
+    const [a, b] = [s.pts[0], s.pts[s.pts.length - 1]];
+    if ((s.shape && Math.hypot(b[0] - a[0], b[1] - a[1]) * s.z < 5) || (s.steady && t === "pointercancel")) {
+      repaint();
+      if (pending.length) later();
+      return;
+    }
     pending.push(s);
-    if (s.even) repaint();
+    if (s.even || s.shape) repaint();
     else {
       const p = s.pts,
         n = p.length;
