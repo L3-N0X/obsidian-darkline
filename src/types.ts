@@ -120,6 +120,8 @@ export interface Host {
   touched: number;
   saved: number;
   writing?: boolean;
+  /** Its file was read: from here on, a change to it matters. */
+  opened?: boolean;
   /** The file was changed elsewhere while it had unsaved edits here. */
   foreign?: boolean;
   warned?: boolean;
@@ -130,7 +132,10 @@ export interface Host {
   stat?: number[];
   flash?(mark: Mark): void;
   flush?(): void;
+  /** The pen has strokes Darkline was not given yet. */
   unsaved?(): boolean;
+  /** Darkline has edits that are not in the file yet. */
+  dirty?(): boolean;
   penUndo?(): void;
   penRedo?(): void;
   penDone?(): void;

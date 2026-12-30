@@ -75,6 +75,6 @@ for (let i = 0; i < 6 && !text.trim(); i++) {
     return (await Promise.all(all.map((f) => app.vault.adapter.read(f.path)))).join("");
   })()`);
 }
-const ok = /Search finds any word in the document/.test(text);
+const ok = /Search finds any word once it has been recognised/.test(text);
 console.log(ok ? "PASS" : "FAIL", "the scan's words are exported", JSON.stringify(text).slice(0, 90));
 process.exit(started && ok ? 0 : 1);

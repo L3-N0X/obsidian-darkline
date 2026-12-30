@@ -118,11 +118,11 @@ async function test(names) {
   const all = fs.readdirSync(`${root}/tests/desktop`).map((f) => f.replace(/\.mjs$/, ""));
   const runs = (names.length ? names : all).flatMap((name) => {
     if (!all.includes(name)) throw new Error(`no test ${name}; there are ${all.join(", ")}`);
-    // Links behave differently in the touch layout and on the desktop.
-    return name === "links"
+    // These behave differently in the touch layout and on the desktop.
+    return ["links", "open"].includes(name)
       ? [
-          ["links", "mobile"],
-          ["links", "desktop"],
+          [name, "mobile"],
+          [name, "desktop"],
         ]
       : [[name]];
   });
