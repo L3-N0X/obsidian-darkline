@@ -8,19 +8,25 @@ export const BUTTONS: Record<string, [name: string, icon: string]> = {
   underline: ["Underline", "underline"],
   strikeout: ["Strike through", "strikethrough"],
   draw: ["Draw", "pen-line"],
+  shapes: ["Shapes", "shapes"],
   note: ["Note", "message-square"],
   text: ["Text box", "type"],
   "edit-text": ["Edit text", "pencil"],
   stamp: ["Stamp", "stamp"],
   sign: ["Sign", "signature"],
-  add: ["Add (all tools)", "plus"],
+  add: ["Add", "plus"],
+  tools: ["All tools", "briefcase"],
   read: ["Reading mode", "book-open"],
   undo: ["Undo", "undo-2"],
   find: ["Find", "search"],
 };
-const FIRST = ["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"];
+const FIRST = ["pages", "highlight", "draw", "sign", "add", "tools", "read", "undo", "find"];
+/** What it was before there was a toolbox: whoever kept that gets the new button, too. */
+const BEFORE = "pages,highlight,draw,sign,add,read,undo,find";
 export const buttons = (saved?: string[]) =>
-  Array.isArray(saved) ? [...new Set(saved)].filter((id) => BUTTONS[id]) : [...FIRST];
+  Array.isArray(saved) && saved.join() !== BEFORE
+    ? [...new Set(saved)].filter((id) => BUTTONS[id])
+    : [...FIRST];
 
 /** `changed` saves the settings and tells the open PDFs. */
 export function buttonSettings(el: HTMLElement, settings: DarklineSettings, changed: () => void) {

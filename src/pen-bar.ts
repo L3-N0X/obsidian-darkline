@@ -1,14 +1,21 @@
 // The pen's menu, in Obsidian's own elements and colours so themes and snippets reach it.
 import { setIcon } from "obsidian";
 import { type Color, fromHex, hsvToRgb, maxChroma, okToRgb, parse, rgbToHsv, rgbToOk, toHex } from "./color";
-import { type PenSettings, type Tool, WIDTHS } from "./pen-settings";
+import { type PenSettings, SHAPES, type Shape, type Tool, WIDTHS } from "./pen-settings";
 import type { PenState } from "./types";
 
 const TOOLS: [Tool, string, string][] = [
   ["pen", "pencil", "Pen"],
   ["mark", "highlighter", "Highlighter"],
+  ["shape", "shapes", "Shapes"],
   ["erase", "eraser", "Eraser"],
 ];
+const SHAPE: Record<Shape, [icon: string, name: string]> = {
+  line: ["slash", "Line"],
+  arrow: ["arrow-up-right", "Arrow"],
+  rect: ["square", "Rectangle"],
+  ellipse: ["circle", "Ellipse"],
+};
 /** The colour spaces' names, and their fields with the most each can be. */
 const SPACES = { hsv: "HSV", oklch: "OKLCH" };
 const FIELDS: Record<PenSettings["space"], [string, number][]> = {
@@ -33,7 +40,7 @@ const ARROWS: Record<string, [number, number] | undefined> = {
 };
 
 /** What the panel above the menu edits, and which of the pinned ones. */
-type Kind = "color" | "size";
+type Kind = "color" | "size" | "shape";
 interface Panel {
   kind: Kind;
   slot?: number;
@@ -55,6 +62,8 @@ export class PenBar {
   private redo?: HTMLButtonElement;
   /** What is drawn now. */
   private key = "";
+  /** The shapes are to be offered as soon as the menu is there. */
+  private offer = false;
 
   /** `changed` is called when something worth saving did. */
   constructor(
@@ -91,6 +100,18 @@ export class PenBar {
     if (!on) this.close();
     this.undo?.toggleAttribute("disabled", !undo);
     this.redo?.toggleAttribute("disabled", !redo);
+    if (on && this.offer) {
+      this.offer = false;
+      this.open("shape");
+    }
+  }
+  /** Takes a shape in hand; without one, offers them. */
+  shape(which?: Shape) {
+    this.pen.tool = "shape";
+    if (which) this.pen.shape = which;
+    this.offer = !which;
+    this.close();
+    this.save();
   }
 
   draw() {
@@ -101,6 +122,7 @@ export class PenBar {
       wide = room >= 720;
     const key = JSON.stringify([
       pen.tool,
+      pen.shape,
       pen.color,
       pen.width,
       pen.widths,
@@ -113,6 +135,8 @@ export class PenBar {
     this.key = key;
     bar.empty();
     bar.toggleClass("is-wide", wide);
+    // On a narrow phone nine buttons share the width.
+    bar.setCssProps({ "--dl-b": `${wide ? 40 : Math.min(40, Math.floor((room - 28) / 9))}px` });
     const button = (
       parent: HTMLElement,
       icon: string | null,
@@ -134,10 +158,15 @@ export class PenBar {
     for (const [id, icon, label] of TOOLS)
       button(
         tools,
-        icon,
+        id === "shape" ? SHAPE[pen.shape][0] : icon,
         label,
         () => {
           pen.tool = id;
+          if (id === "shape") {
+            this.toggle("shape");
+            return this.save();
+          }
+          if (this.panel?.kind === "shape") this.close();
           if (this.panel?.kind === "color" && id === "erase") this.close();
           else if (this.panel) this.open(this.panel.kind);
           this.save();
@@ -147,7 +176,7 @@ export class PenBar {
     if (wide && !erase) {
       const colors = group("dl-colors"),
         most = Math.max(4, Math.floor((room - 520) / 38));
-      const now = pen.color[pen.tool as "pen" | "mark"],
+      const now = pen.color[this.ink],
         list = pen.palette.slice(0, most);
       list.forEach((c, i) => {
         const b = this.swatch(colors, c, c === now);
@@ -161,7 +190,7 @@ export class PenBar {
       own.setAttr("aria-label", "Colours");
       own.onclick = () => this.toggle("color");
     } else if (!erase) {
-      const b = this.swatch(group(), pen.color[pen.tool as "pen" | "mark"], this.panel?.kind === "color");
+      const b = this.swatch(group(), pen.color[this.ink], this.panel?.kind === "color");
       b.addClass("is-large");
       b.setAttr("aria-label", "Colour");
       b.onclick = () => this.toggle("color");
@@ -233,8 +262,12 @@ export class PenBar {
       act();
     });
   }
+  /** Whose colour is in use. */
+  private get ink() {
+    return this.pen.tool === "mark" ? "mark" : "pen";
+  }
   private pick(c: string) {
-    this.pen.color[this.pen.tool === "mark" ? "mark" : "pen"] = c;
+    this.pen.color[this.ink] = c;
     this.save();
   }
   private save() {
@@ -268,7 +301,8 @@ export class PenBar {
     this.panel = { kind, slot, el, away };
     this.draw();
     if (kind === "color") this.colors(el, slot);
-    else this.sizes(el, slot);
+    else if (kind === "size") this.sizes(el, slot);
+    else this.shapes(el);
   }
 
   /** A track or area to drag in; `move` gets 0..1 across and down. Arrow keys nudge. */
@@ -309,9 +343,20 @@ export class PenBar {
     });
   }
 
+  private shapes(el: HTMLElement) {
+    for (const id of SHAPES) {
+      const [icon, name] = SHAPE[id];
+      const b = el.createEl("button", { cls: "dl-shape" });
+      setIcon(b.createSpan(), icon);
+      b.createSpan({ text: name });
+      b.toggleClass("is-active", id === this.pen.shape);
+      b.onclick = () => this.shape(id);
+    }
+  }
+
   private colors(el: HTMLElement, at?: number) {
     const { pen } = this,
-      tool = pen.tool === "mark" ? "mark" : "pen";
+      tool = this.ink;
     let hex = pen.color[tool];
     let slot = at ?? pen.palette.indexOf(hex);
     let hsv = rgbToHsv(fromHex(hex)),
@@ -660,7 +705,7 @@ export class PenBar {
       view.height = h * r;
       g.scale(r, r);
       g.lineCap = g.lineJoin = "round";
-      const c = tool === "erase" ? getComputedStyle(view).color : pen.color[tool];
+      const c = tool === "erase" ? getComputedStyle(view).color : pen.color[this.ink];
       g.strokeStyle = c;
       const at = (t: number): [number, number] => [24 + t * (W - 48), h / 2 + Math.sin(t * Math.PI * 2) * 11],
         px = (w * 96) / 72;

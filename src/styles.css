@@ -92,7 +92,7 @@
 
 .dl-pen button.dl-swatch,
 .dl-panel button.dl-swatch {
-  width: 38px;
+  width: min(38px, var(--dl-b));
 }
 .dl-swatch > div {
   width: 22px;
@@ -127,6 +127,35 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.dl-panel-shape {
+  width: auto;
+  flex-direction: row;
+  gap: 4px;
+  padding: 6px;
+}
+.dl-panel button.dl-shape {
+  all: unset;
+  box-sizing: border-box;
+  width: 74px;
+  padding: 10px 4px 8px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: var(--cursor);
+}
+.dl-panel button.dl-shape.is-active {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+  color: var(--interactive-accent);
+}
+.dl-shape svg {
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 .dl-pins {
   display: flex;
@@ -359,9 +388,56 @@
 .workspace-leaf-content .view-content.dl-view {
   padding: 0;
   position: relative;
+  overflow: hidden;
 }
 .dl-frame {
+  display: block;
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* The toolbox: Darkline's tools in Obsidian's dialogs. */
+.dl-tools h4 {
+  margin: 18px 0 6px;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+}
+.dl-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.dl-tools-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 12px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.25;
+}
+.dl-tools-grid svg {
+  flex: none;
+  color: var(--icon-color);
+}
+.dl-files .setting-item:not(:last-child) {
+  flex-direction: row;
+  align-items: center;
+  padding-block: 8px;
+}
+.dl-files .setting-item:not(:last-child) .setting-item-control {
+  flex: none;
+  width: auto;
+}
+.dl-files .setting-item-name {
+  overflow-wrap: anywhere;
+}
+.dl-wrong {
+  color: var(--text-error);
+  min-height: 1.4em;
 }

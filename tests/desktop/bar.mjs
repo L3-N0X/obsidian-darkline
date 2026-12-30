@@ -95,7 +95,7 @@ await ev(
 await size(900, 1100, true);
 await open();
 const a = await names();
-is("the usual buttons", /Pages\|Highlight\|Draw\|Sign\|Add\|Reading mode\|Find\|More/.test(a), a);
+is("the usual buttons", /Pages\|Highlight\|Draw\|Sign\|Add\|All tools\|Reading mode\|Find\|More/.test(a), a);
 await shot("tablet");
 await ev(`(()=>{app.setting.open();app.setting.openTabById("darkline-pdf")})()`);
 await zz(700);
@@ -117,7 +117,7 @@ const b = await names(),
   l = await ev(`${P}.settings.buttons.join()`);
 is(
   "they change at once, in the order chosen",
-  /Highlight\|Draw\|Add\|Reading mode\|Underline\|More/.test(b) && !/Sign|Pages\|/.test(b),
+  /Highlight\|Draw\|Add\|All tools\|Reading mode\|Underline\|More/.test(b) && !/Sign|Pages\|/.test(b),
   b + "  " + l,
 );
 await shot("tablet-own");
