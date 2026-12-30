@@ -99,6 +99,7 @@ Double-click a paragraph and type. The lines wrap again as you go.
 |                              |                                                          |
 | ---------------------------- | -------------------------------------------------------- |
 | **Pen, highlighter, eraser** | Pressure, and a colour and thickness for each tool.      |
+| **Shapes**                   | Lines, arrows, rectangles and ellipses.                  |
 | **Text markup**              | Highlight, underline and strike through.                 |
 | **Notes and text boxes**     | Comments, and text anywhere on the page.                 |
 | **Text and images**          | Change, move or delete what the PDF came with.           |
@@ -115,7 +116,7 @@ A PDF often contains only the letters it uses. If you type one that is missing, 
 
 <br>
 
-- It opens with **Draw**, on every device. On the desktop it also has rectangles, ellipses, arrows and lines.
+- **Draw** opens it on every device, with the same colours, thicknesses and shapes.
 - Pin the colours and thicknesses you use. To change or remove one, press long on it or right-click it.
 - The colour picker mixes in HSV or OKLCH and takes pasted colours: `#e03131`, `rgb(…)`, `oklch(…)` or names.
 - Undo and redo are right beside the colours.
@@ -124,7 +125,7 @@ A PDF often contains only the letters it uses. If you type one that is missing, 
 
 ### Use a full PDF toolbox
 
-On the desktop, **⋯ → All tools** has more than 40 of them.
+On the desktop, **⋯ → All tools** has more than 40 of them. Phones and tablets have their own **All tools** with the ones you need most.
 
 <img src=".github/assets/tools.png" alt="The list of all tools, in four groups: organize, optimize and protect, convert and export, inspect" width="100%">
 
@@ -157,8 +158,11 @@ Phones and tablets have a layout of their own, with large buttons, and a reading
 
 <br>
 
-- Marking up, writing, editing text, redacting, signing, arranging pages, exporting and text recognition are all there. The long list of tools is only on the desktop.
+- Marking up, writing, shapes, editing text, redacting, signing, arranging pages, exporting and text recognition are all there.
+- **All tools** merges, splits, crops, numbers, watermarks, protects and more, with files from the vault or from the device. Measuring, comparing two PDFs, replacing pages, signing with a certificate and looking into fonts and accessibility are only on the desktop.
+- Draw with a pen or a finger. Once a pen has touched the page, fingers only scroll and zoom.
 - In the settings, choose which buttons are shown and in which order. The rest stays under **⋯** and **Add**. (On the desktop, right-click the toolbar and choose _Customize toolbar_.)
+- On a tablet the toolbar can float at the left or right instead, so the page gets the full height: _Settings → Toolbar position on tablets_.
 - _Page quality_ in the settings lets you choose between smoother scrolling and sharper pages.
 
 </details>

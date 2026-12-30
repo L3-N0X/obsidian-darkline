@@ -1,15 +1,28 @@
 import FRAME from "engine:frame";
-import { FileView, Notice, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { FileView, Notice, Platform, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import { engine, type Files } from "./engine";
 import { goal } from "./links";
 import type DarklinePlugin from "./main";
 import { PenBar } from "./pen-bar";
 import { PIXELS } from "./quality";
-import { type Host, type Mark, type Place, type SaveOptions, type Shape, Why } from "./types";
+import { type Job, ToolsModal } from "./tools";
+import {
+  type Host,
+  type JobFile,
+  type Mark,
+  type Place,
+  type SaveOptions,
+  type Told,
+  type Toolbar,
+  Why,
+} from "./types";
 
 export const VIEW = "darkline";
 export const KEPT = "reader-app:/:settings:v1"; // Darkline's own settings, as TOML
 const BASE = "https://darkline.invalid/app/"; // never fetched: frame/host.ts answers for it
+
+/** Jobs that leave the PDF as it is. */
+const COPIES = new Set(["extract", "split", "protect", "archive", "show"]);
 
 export class DarklineView extends FileView {
   /** There while a PDF is open. */
@@ -17,6 +30,11 @@ export class DarklineView extends FileView {
   bar: PenBar | null = null;
   frame: HTMLIFrameElement | null = null;
   private urls: string[] = [];
+  /** New files there is nothing said about yet. */
+  private wrote: string[] = [];
+  private telling = 0;
+  /** Up while a job of the toolbox runs. */
+  private working: Notice | null = null;
   /** Where a link asked to go before the PDF was open. */
   private goal: Place | null = null;
 
@@ -110,7 +128,9 @@ export class DarklineView extends FileView {
       name: file.name,
       pen: settings.pen,
       buttons: settings.buttons.join(),
+      toolbar: this.place(),
       asks: this.goal ? [ask("go", this.goal)] : [],
+      jobs: [],
       mtime: file.stat.mtime,
       touched: -1e9,
       saved: 0,
@@ -128,8 +148,9 @@ export class DarklineView extends FileView {
       saveAs: (options, bytes) => this.writeNew(file, options, bytes),
       press: () => this.pressed(),
       penState: (state) => this.bar?.state(state),
-      penPick: (color, width) => this.bar?.take(color, width),
+      penPick: (tool, color, width) => this.bar?.take(tool, color, width),
       mark: (mark) => this.marked(file, host, mark),
+      told: (told) => this.told(file, host, told),
     };
     this.goal = null;
     return host;
@@ -226,7 +247,12 @@ export class DarklineView extends FileView {
     for (let i = 1; await vault.adapter.exists(path); i++) path = `${folder}${stem} ${i}${end}`;
     options.file = path;
     await vault.createBinary(path, bytes);
-    new Notice(`Saved as "${path}"`);
+    this.wrote.push(path);
+    window.clearTimeout(this.telling);
+    this.telling = window.setTimeout(() => {
+      const [first, ...rest] = this.wrote.splice(0);
+      new Notice(rest.length ? `Saved "${first}" and ${rest.length} more` : `Saved as "${first}"`);
+    }, 300);
   }
 
   private async changed(f: TAbstractFile) {
@@ -266,11 +292,13 @@ export class DarklineView extends FileView {
         undo: () => host.penUndo?.(),
         redo: () => host.penRedo?.(),
         done: () => host.penDone?.(),
-        shape: (shape: Shape) => this.send("tool", { page: 0, id: shape }),
         // Darkline's shortcuts work while its frame has the focus.
         back: () => this.frame?.contentWindow?.focus(),
       },
-      () => void this.plugin.save(),
+      () => {
+        void this.plugin.save();
+        host.wake?.(); // the desktop layout looks what to draw then
+      },
     );
   }
 
@@ -283,11 +311,8 @@ export class DarklineView extends FileView {
     else this.goal = place;
   }
 
-  /**
-   * Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, or `tool`,
-   * what to draw.
-   */
-  private send(verb: "go" | "delete" | "bar" | "tool", place: Place) {
+  /** Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, or `side`, where. */
+  private send(verb: "go" | "delete" | "bar" | "side", place: Place) {
     if (!this.host) return;
     this.host.asks.push(ask(verb, place));
     if (verb === "delete") this.host.touched = performance.now();
@@ -299,6 +324,41 @@ export class DarklineView extends FileView {
     if (!this.host) return;
     this.host.buttons = this.plugin.settings.buttons.join();
     this.send("bar", { page: 0, id: this.host.buttons });
+    this.host.toolbar = this.place();
+    this.send("side", { page: 0, id: this.host.toolbar });
+  }
+
+  private place(): Toolbar {
+    return Platform.isPhone ? "bar" : this.plugin.settings.toolbar;
+  }
+
+  // The toolbox and the pen speak with Darkline here, in the touch layout only.
+  private told(file: TFile, host: Host, { tools, pen, done, failed }: Told) {
+    if (this.host !== host) return;
+    if (pen) this.bar?.shape(pen === "shape" ? undefined : pen);
+    // Not inside Darkline's own frame of work, and after the tap's click has passed.
+    if (tools)
+      window.setTimeout(
+        () => new ToolsModal(this.app, file, tools, (job, files) => this.work(host, job, files)).open(),
+        30,
+      );
+    if (done === undefined && failed === undefined) return;
+    this.working?.hide();
+    this.working = null;
+    if (failed || done) new Notice(failed ?? done ?? "", failed ? 8000 : undefined);
+  }
+
+  private work(host: Host, job: Job, files: JobFile[]) {
+    if (this.host !== host) return;
+    if (job.do !== "show") this.working = new Notice("Working…", 0);
+    // What Darkline does it does at once: the notice has to be on screen first.
+    window.setTimeout(() => {
+      if (this.host !== host) return void this.working?.hide();
+      if (!COPIES.has(job.do)) host.touched = performance.now();
+      host.flush?.();
+      host.jobs.push({ job: JSON.stringify(job), files });
+      host.wake?.();
+    }, 60);
   }
 
   private marked(file: TFile, host: Host, m: Mark) {

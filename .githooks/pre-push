@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
 # The same checks as CI, before it has to say so. `git push --no-verify` goes without.
+# In a worktree git names this repository to its hooks, and the checks of darkline/ and rune/ would look here.
+unset $(git rev-parse --local-env-vars)
 exec just check

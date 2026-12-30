@@ -1,9 +1,10 @@
 # inkcheck.py <pdf> <want.json>: compares saved ink with where the pen was, in page points
 import re,sys,json,subprocess
 t=subprocess.run(["qpdf","--qdf","--object-streams=disable",sys.argv[1],"-"],capture_output=True).stdout.decode("latin1"); want=json.load(open(sys.argv[2])); got=[]
+tall=float(re.search(r'/MediaBox \[\s*\S+\s+\S+\s+\S+\s+(\S+)',t)[1]) # the first page's height
 for o in re.split(r'\nendobj',t):
     if '/Subtype /Ink' not in o: continue
-    n=[float(x) for x in re.findall(r'-?\d+\.?\d*',re.search(r'/InkList \[(.*?)\n  \]',o,re.S)[1])]; got.append([(x,792-y) for x,y in zip(n[::2],n[1::2])])
+    n=[float(x) for x in re.findall(r'-?\d+\.?\d*',re.search(r'/InkList \[(.*?)\n  \]',o,re.S)[1])]; got.append([(x,tall-y) for x,y in zip(n[::2],n[1::2])])
 got=got[-len(want):] # the file may have had ink before
 print("strokes",len(got),"of",len(want))
 for g,w in zip(got,want):

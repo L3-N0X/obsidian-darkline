@@ -70,6 +70,11 @@ const press = async (label) => {
   if (!at) throw new Error(`no ${label} in the menu`);
   await click(at);
 };
+const shape = async (name) => {
+  await press("Shapes");
+  await run(`[...document.querySelectorAll(".dl-shape")].find((b) => b.textContent === "${name}").click()`);
+  await sleep(300);
+};
 const key = async (k, code, modifiers = 0) => {
   const params = { key: k, code, modifiers, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) };
   if (k === "Escape") params.windowsVirtualKeyCode = 27;
@@ -194,9 +199,9 @@ for (const [i, [label, kind]] of [
   ["Arrow", "Line"],
   ["Line", "Line"],
 ].entries()) {
-  await press(label);
+  await shape(label);
   now = await saved(() => drag(on(-180 + 95 * i, -40), on(-110 + 95 * i, 30)));
-  is(`${label} has the pen's colour`, like(now.at(-1), kind, [18, 171, 159], 3), JSON.stringify(now));
+  is(`${label} has the pen's colour`, like(now.at(-1), kind, [18, 171, 159], 2), JSON.stringify(now));
 }
 await shot("shapes");
 
@@ -218,23 +223,14 @@ await send("Emulation.setDeviceMetricsOverride", {
   mobile: false,
 });
 await sleep(800);
-is("a narrow pane has one button for the shapes", !!(await spot('.dl-pen [aria-label="Shapes"]')));
 is(
-  "and the menu fits it",
+  "the menu fits a narrow pane",
   await run(`(() => {
     const bar = ${VIEW}.contentEl.querySelector(".dl-pen");
     return bar.scrollWidth <= bar.clientWidth;
   })()`),
 );
-await press("Shapes");
 await shot("narrow");
-await run(
-  `[...document.querySelectorAll(".menu .menu-item")].find((e) => /Arrow/.test(e.textContent)).click()`,
-);
-is(
-  "its list picks one",
-  await until(`!!${VIEW}.contentEl.querySelector('.dl-pen [aria-label="Arrow"].is-active')`),
-);
 await key("Escape", "Escape");
 is("Escape leaves drawing", await until(`!${shown}`));
 // Chromium says so when the window changes its size; nothing is lost.

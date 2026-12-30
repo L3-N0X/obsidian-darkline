@@ -1,6 +1,6 @@
 // The buttons of the touch layout's bars: which are shown, and in what order. Darkline knows them by these ids (ui/bars.rs).
 import { Setting, setIcon } from "obsidian";
-import type { DarklineSettings } from "./types";
+import type { DarklineSettings, Toolbar } from "./types";
 
 export const BUTTONS: Record<string, [name: string, icon: string]> = {
   pages: ["Pages", "layout-grid"],
@@ -8,22 +8,50 @@ export const BUTTONS: Record<string, [name: string, icon: string]> = {
   underline: ["Underline", "underline"],
   strikeout: ["Strike through", "strikethrough"],
   draw: ["Draw", "pen-line"],
+  shapes: ["Shapes", "shapes"],
   note: ["Note", "message-square"],
   text: ["Text box", "type"],
   "edit-text": ["Edit text", "pencil"],
   stamp: ["Stamp", "stamp"],
   sign: ["Sign", "signature"],
-  add: ["Add (all tools)", "plus"],
+  add: ["Add", "plus"],
+  tools: ["All tools", "briefcase"],
   read: ["Reading mode", "book-open"],
   undo: ["Undo", "undo-2"],
   find: ["Find", "search"],
 };
-const FIRST = ["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"];
+const FIRST = ["pages", "highlight", "draw", "sign", "add", "tools", "read", "undo", "find"];
+/** What it was before there was a toolbox: whoever kept that gets the new button, too. */
+const BEFORE = "pages,highlight,draw,sign,add,read,undo,find";
 export const buttons = (saved?: string[]) =>
-  Array.isArray(saved) ? [...new Set(saved)].filter((id) => BUTTONS[id]) : [...FIRST];
+  Array.isArray(saved) && saved.join() !== BEFORE
+    ? [...new Set(saved)].filter((id) => BUTTONS[id])
+    : [...FIRST];
+
+const PLACES: Record<Toolbar, string> = {
+  bar: "Bar at the top",
+  left: "Floating on the left",
+  right: "Floating on the right",
+};
+export const toolbar = (saved?: string): Toolbar =>
+  saved && Object.hasOwn(PLACES, saved) ? (saved as Toolbar) : "bar";
 
 /** `changed` saves the settings and tells the open PDFs. */
 export function buttonSettings(el: HTMLElement, settings: DarklineSettings, changed: () => void) {
+  new Setting(el)
+    .setName("Toolbar position on tablets")
+    .setDesc(
+      "Floating leaves the full height to the page. Tap the page to hide or show the toolbar. Narrow panes and phones always use the bars.",
+    )
+    .addDropdown((d) =>
+      d
+        .addOptions(PLACES)
+        .setValue(settings.toolbar)
+        .onChange((v) => {
+          settings.toolbar = toolbar(v);
+          changed();
+        }),
+    );
   const box = el.createDiv({ cls: "dl-buttons" });
   const draw = () => {
     box.empty();
