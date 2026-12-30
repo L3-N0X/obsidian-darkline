@@ -1,8 +1,8 @@
 diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
-index 5905a54..393cf58 100644
+index 5905a54..611c8e4 100644
 --- a/apps/desktop/src/app.rs
 +++ b/apps/desktop/src/app.rs
-@@ -886,6 +886,16 @@ pub fn setup(s: &mut App, waker: Waker) {
+@@ -886,6 +886,17 @@ pub fn setup(s: &mut App, waker: Waker) {
  
  pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
      let mut changed = false;
@@ -14,6 +14,7 @@ index 5905a54..393cf58 100644
 +            crate::edit::markup::host_ask(s, &ask);
 +            changed = true;
 +        }
++        changed |= crate::edit::markup::host_pen(s, tx);
 +        crate::embed::tell_marks();
 +    }
      s.flush_quit(tx);
@@ -208,10 +209,29 @@ index 4255642..ca38bb2 100644
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
 diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
-index 0dd521a..4c72d13 100644
+index 0dd521a..ef3b774 100644
 --- a/apps/desktop/src/edit/markup.rs
 +++ b/apps/desktop/src/edit/markup.rs
-@@ -804,6 +804,61 @@ fn mark_selection(s: &mut App, tool: Tool) {
+@@ -577,7 +577,7 @@ pub fn busy(s: &App) -> bool {
+ 
+ fn markup(s: &App, shape: Shape) -> Markup {
+     // Drawings, and text boxes (typed as a pen would write), take the drawing colour.
+-    let lines = matches!(shape, Shape::Ink(_) | Shape::Square(_) | Shape::Circle(_) | Shape::Arrow(..) | Shape::Line { .. });
++    let lines = matches!(shape, Shape::Ink(_) | Shape::PressureInk(_) | Shape::Square(_) | Shape::Circle(_) | Shape::Arrow(..) | Shape::Line { .. });
+     let i = if lines || matches!(shape, Shape::FreeText { .. }) {
+         s.edit.mk.ink
+     } else {
+@@ -586,6 +586,9 @@ fn markup(s: &App, shape: Shape) -> Markup {
+     let mut m = mark(shape, i);
+     if lines {
+         m.width = s.edit.mk.width;
++        if let Some(pen) = crate::embed::pen() {
++            (m.color, m.width, m.opacity) = (pen.color, pen.width, pen.opacity);
++        }
+     }
+     if filled(&m.shape) {
+         m.fill_color = s.edit.mk.fill.map(|f| rgb(fill(f)));
+@@ -804,6 +807,123 @@ fn mark_selection(s: &mut App, tool: Tool) {
      clear_selection(s);
  }
  
@@ -270,10 +290,81 @@ index 0dd521a..4c72d13 100644
 +    }
 +}
 +
++/// The drawing tool the host's pen menu calls `n` (`embed::Pen::tool`).
++fn host_tool(n: u8) -> Tool {
++    match n {
++        2 => Tool::Line,
++        3 => Tool::Arrow,
++        4 => Tool::Rect,
++        5 => Tool::Ellipse,
++        _ => Tool::Ink,
++    }
++}
++
++/// Whether the host's pen menu stands in for Drawing's pill.
++pub fn host_draws(s: &App) -> bool {
++    crate::embed::on() && s.edit.mk.tool.draws()
++}
++
++/// The host's pen menu: does what was pressed there, and says what it should show.
++pub fn host_pen(s: &mut App, tx: &Tx) -> bool {
++    let asks = crate::embed::pen_asks();
++    for ask in &asks {
++        match ask {
++            2 => super::undo(s),
++            3 => super::redo(s),
++            4 => set_tool(s, Tool::Select),
++            _ => {}
++        }
++    }
++    // What Drawing draws is chosen there.
++    let tool = crate::embed::pen().map(|p| host_tool(p.tool)).filter(|t| s.edit.mk.tool.draws() && s.edit.mk.tool != *t);
++    if let Some(t) = tool {
++        set_tool(s, t);
++    }
++    let on = s.edit.mk.tool.draws() && s.tab().is_some_and(|t| t.doc.is_some()) && !crate::keymap::Layer::covers(s, tx);
++    crate::embed::pen_state(on, super::can_undo(s), super::can_redo(s));
++    tool.is_some() || !asks.is_empty()
++}
++
++/// A drawing tool chosen here is the host's pen menu's too; `style` with the colour and width just set.
++pub fn pick_host_pen(s: &App, tool: Tool, style: bool) {
++    if let Some(n) = [0, 2, 3, 4, 5].into_iter().find(|n| host_tool(*n) == tool) {
++        crate::embed::pick_pen(n, style.then(|| (rgb(color(s.edit.mk.ink, false)), s.edit.mk.width)));
++    }
++}
++
++/// Whether a drag with the pen erases.
++fn erasing(s: &App) -> bool {
++    s.edit.mk.tool == Tool::Ink && crate::embed::pen().is_some_and(|p| p.tool == 1)
++}
++
++/// Whole drawings the eraser crossed go.
++fn erase(s: &mut App, page: usize, path: &[[f64; 2]]) {
++    let Some(pen) = crate::embed::pen() else { return };
++    let items = super::editor(s).map(|ed| reader_mobile_view::host_ink::crossed(&ed.doc, page, path, pen.width / 2.0));
++    match items {
++        Some(Ok(items)) if !items.is_empty() => {
++            super::apply(s, Op::DeleteAnnots { items });
++        }
++        Some(Err(e)) => s.edit.error = Some(e),
++        _ => {}
++    }
++}
++
  /// Add note, with text selected: one highlight that carries the note (as Preview and Edge make
  /// it), its bubble open for the words; a selection over pages, one highlight a page,
  /// the first carrying it.
-@@ -1291,6 +1346,15 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+@@ -1037,7 +1157,7 @@ fn width_rows(now: f64) -> Vec<crate::own_menu::Row> {
+ 
+ /// The toolbar's Width, beside Page Layout while drawing: new drawings' width.
+ pub fn width_button(s: &App, k: &Kit) -> Option<El> {
+-    if !s.edit.mk.tool.draws() {
++    if !s.edit.mk.tool.draws() || crate::embed::on() {
+         return None;
+     }
+     let b = IconButton::new(&WIDTH_ICON).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::markup_line_width()).expanded(crate::own_menu::open_under(s, "draw-width"));
+@@ -1291,6 +1411,21 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
      found.is_some()
  }
  
@@ -283,13 +374,19 @@ index 0dd521a..4c72d13 100644
 +}
 +fn pen_pressure(d: &Drag) -> Option<f64> {
 +    if d.telemetry.kind != rune::PointerKind::Pen { return None; }
-+    d.telemetry.metrics.and_then(|m| m.pressure).map(|p| f64::from(p).clamp(0.05, 1.0))
++    let p = d.telemetry.metrics.and_then(|m| m.pressure).map(|p| f64::from(p).clamp(0.05, 1.0))?;
++    match crate::embed::pen() {
++        // As the touch layout's pen (`press` in pen.ts); an even line has none.
++        Some(pen) if pen.pressure <= 0.0 => None,
++        Some(pen) => Some(1.0 + (0.7 * p.powf(0.8) - 0.7) * pen.pressure),
++        None => Some(p),
++    }
 +}
 +
  fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
      let tab = s.tab()?;
      let l = &tab.view.layout;
-@@ -1664,6 +1728,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1664,6 +1799,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                      close_note(s);
                      s.edit.mk.picked = None;
                      (s.edit.mk.ink_open, s.edit.mk.fill_open) = (false, false);
@@ -297,7 +394,7 @@ index 0dd521a..4c72d13 100644
                      s.edit.mk.drawing = Some((page, vec![pt]));
                  }
                  Phase::Move => {
-@@ -1673,6 +1738,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1673,6 +1809,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              Tool::Ink => {
                                  if pts.last().is_none_or(|l| (l[0] - pt[0]).abs() + (l[1] - pt[1]).abs() > 0.5) {
                                      pts.push(pt);
@@ -305,9 +402,16 @@ index 0dd521a..4c72d13 100644
                                  }
                              }
                              _ => {
-@@ -1697,7 +1763,14 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1696,8 +1833,21 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+                             }
                              return true;
                          }
++                        if erasing(s) {
++                            if !d.cancelled() {
++                                erase(s, page, &pts);
++                            }
++                            return true;
++                        }
                          let shape = match tool {
 -                            Tool::Ink => Some(Shape::Ink(vec![pts])),
 +                            Tool::Ink => Some(PRESSURES.with_borrow_mut(|p| {
@@ -321,7 +425,7 @@ index 0dd521a..4c72d13 100644
                              Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
                              Tool::Ellipse if size > 2.0 && r[2] > r[0] && r[3] > r[1] => Some(Shape::Circle(r)),
                              Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
-@@ -2561,7 +2634,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2561,7 +2711,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let (mut rows, fonts) = if let Shape::FreeText { size, ref font, .. } = m.shape { text_rows(s, Some(page), size, font, now, Some(m.color)) } else { (Rows::new(), Vec::new()) };
      if words {
          let label = if m.contents.is_some() || matches!(m.shape, Shape::Note(_)) { t::markup_edit_text() } else { t::add_note() };
@@ -333,7 +437,7 @@ index 0dd521a..4c72d13 100644
      }
      if !matches!(m.shape, Shape::FreeText { .. }) {
          rows = rows.item(colour_item(now, None, light));
-@@ -2583,6 +2659,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2583,6 +2736,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let rows = rows.group().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
      crate::own_menu::open(s, t::colour(), rows, at, move |s, picked, tx| match picked {
          "words" => open_note(s),
@@ -341,12 +445,121 @@ index 0dd521a..4c72d13 100644
          "copy" => super::text_box::copy(s, tx),
          "delete" => delete_picked(s),
          "fill-none" => pick_fill(s, None),
+@@ -2651,6 +2805,9 @@ pub fn menu_from_keys(s: &mut App) {
+ 
+ /// Drawing's, Format painter's, style eyedropper's or redaction's pill at the foot of the pages.
+ pub fn pill(s: &App, k: &Kit) -> Option<El> {
++    if host_draws(s) {
++        return None;
++    }
+     let mk = &s.edit.mk;
+     let tool_b = |t_: Tool, glyph: &'static Icon, label: &'static str| {
+         strip_button(k, Some(glyph), label, false).pressed(mk.tool == t_).on_press(move |s: &mut App| set_tool(s, t_)).build(k).key(format!("pill-{label}")).preserve_focus_on_press(true)
+@@ -2971,12 +3128,20 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+     if let Some((p, pts)) = &mk.drawing
+         && *p == i
+     {
+-        let c = as_written(color(mk.ink, false), tab.view.page_theme);
++        let style = markup(s, if mk.tool == Tool::Ink { Shape::Ink(vec![]) } else { Shape::Arrow([0.0; 2], [0.0; 2]) });
++        let c = paint(style.color, style.opacity, tab.view.page_theme);
+         let zp = |q: &[f64; 2]| [q[0] as f32 * z, q[1] as f32 * z];
+-        let lw = mk.width as f32 * z;
++        let lw = style.width as f32 * z;
+         let (a, b) = (zp(&pts[0]), zp(pts.last().unwrap_or(&pts[0])));
+         let shape = match mk.tool {
+-            Tool::Ink => Drawn::new().stroke(pts.iter().map(zp).collect::<Vec<_>>(), lw, c),
++            Tool::Ink if erasing(s) => Drawn::new().stroke(pts.iter().map(zp).collect::<Vec<_>>(), lw, Color { a: 0.25, ..paper.c.text_muted }),
++            Tool::Ink => PRESSURES.with_borrow(|p| {
++                if p.len() == pts.len() {
++                    pressed_line(pts.iter().zip(p).map(|(q, p)| [q[0], q[1], *p]), z, lw, c, Drawn::new())
++                } else {
++                    Drawn::new().stroke(pts.iter().map(zp).collect::<Vec<_>>(), lw, c)
++                }
++            }),
+             Tool::Rect | Tool::Ellipse => {
+                 let (p, q) = (pts[0], *pts.last().unwrap_or(&pts[0]));
+                 let r = [p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])];
+@@ -2985,7 +3150,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+             }
+             Tool::Redact => Drawn::new().stroke(vec![a, [b[0], a[1]], b, [a[0], b[1]], a], 1.5, paper.c.border_strong),
+             Tool::Line => Drawn::new().line(a, b, lw, LineCap::Round, c),
+-            _ => arrow(a, b, lw, (mk.width as f32 * 4.0).max(8.0) * z, c),
++            _ => arrow(a, b, lw, (style.width as f32 * 4.0).max(8.0) * z, c),
+         };
+         e = e.child(canvas(shape).key("markup-drawing").absolute(0.0, 0.0).size(w, h));
+     }
+@@ -3167,7 +3332,7 @@ fn arrow(a: [f32; 2], b: [f32; 2], lw: f32, head: f32, c: Color) -> Drawn {
+ /// `shape` drawn in `m`'s colours and width at zoom `z`: a picked drawing as its handle turns it
+ /// or moves a line's end, before the edit is written.
+ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) -> Drawn {
+-    let paint = |c: [f64; 3]| as_written(Color { r: c[0] as f32, g: c[1] as f32, b: c[2] as f32, a: 1.0 }, theme);
++    let paint = |c: [f64; 3]| paint(c, m.opacity, theme);
+     let (c, lw) = (paint(m.color), m.width as f32 * z);
+     let zp = |q: &[f64; 2]| [q[0] as f32 * z, q[1] as f32 * z];
+     let closed = |pts: Vec<[f32; 2]>| {
+@@ -3179,7 +3344,7 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
+     };
+     match shape {
+         Shape::Ink(st) => st.iter().fold(Drawn::new(), |d, s| d.stroke(s.iter().map(zp).collect::<Vec<_>>(), lw, c)),
+-        Shape::PressureInk(st) => st.iter().fold(Drawn::new(), |d, s| d.stroke(s.iter().map(|q| zp(&[q[0], q[1]])).collect::<Vec<_>>(), lw, c)),
++        Shape::PressureInk(st) => st.iter().fold(Drawn::new(), |d, s| pressed_line(s.iter().copied(), z, lw, c, d)),
+         Shape::Square(r) => closed(vec![zp(&[r[0], r[1]]), zp(&[r[2], r[1]]), zp(&[r[2], r[3]]), zp(&[r[0], r[3]])]),
+         // 64 sides: smooth at any zoom a drawing is made at.
+         Shape::Circle(r) => {
+@@ -3193,13 +3358,30 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
+     }
+ }
+ 
+-/// What `preview` draws as the file will: solid lines, opaque, uniform width, a line with no endings.
++/// A file's colour on a page shown in `theme`.
++fn paint(c: [f64; 3], opacity: f64, theme: reader_core::PageTheme) -> Color {
++    Color { a: opacity as f32, ..as_written(Color { r: c[0] as f32, g: c[1] as f32, b: c[2] as f32, a: 1.0 }, theme) }
++}
++
++/// A pen's line through `pts` (x, y, pressure), each piece as wide as its ends' pressures make it.
++fn pressed_line(pts: impl Iterator<Item = [f64; 3]>, z: f32, lw: f32, c: Color, mut d: Drawn) -> Drawn {
++    let mut last: Option<[f32; 3]> = None;
++    for q in pts {
++        let q = [q[0] as f32 * z, q[1] as f32 * z, q[2] as f32];
++        let p = last.replace(q).unwrap_or(q);
++        d = d.line([p[0], p[1]], [q[0], q[1]], lw * (p[2] + q[2]) / 2.0, LineCap::Round, c);
++    }
++    d
++}
++
++/// What `preview` draws as the file will: solid lines, a line with no endings; opaque, but for a
++/// single stroke, which has no crossing parts to show through.
+ fn previewable(m: &Markup) -> bool {
+     let shape = match &m.shape {
+         Shape::Line { start_end, end_end, .. } => *start_end == annots::LineEnding::None && *end_end == annots::LineEnding::None,
+-        s => matches!(s, Shape::Ink(_) | Shape::Square(_) | Shape::Circle(_) | Shape::Polygon(_) | Shape::Arrow(..)),
++        s => matches!(s, Shape::Ink(_) | Shape::PressureInk(_) | Shape::Square(_) | Shape::Circle(_) | Shape::Polygon(_) | Shape::Arrow(..)),
+     };
+-    shape && m.dash.is_empty() && m.opacity >= 1.0
++    shape && m.dash.is_empty() && (m.opacity >= 1.0 || matches!(&m.shape, Shape::Ink(lines) if lines.len() == 1))
+ }
+ 
+ /// `to` written over drawing `a` on `page`, and shown as it now is until the page is drawn anew
+diff --git a/apps/desktop/src/edit/tool_palette.rs b/apps/desktop/src/edit/tool_palette.rs
+index b6cf58e..6c8510f 100644
+--- a/apps/desktop/src/edit/tool_palette.rs
++++ b/apps/desktop/src/edit/tool_palette.rs
+@@ -637,6 +637,9 @@ fn apply_properties(s: &mut App, tool: &PaletteTool) {
+         s.edit.mk.set_color(target, ci);
+     }
+     s.edit.mk.width = if tool.width.is_finite() { tool.width.clamp(0.5, 72.0) } else { 2.0 };
++    if target.draws() {
++        super::markup::pick_host_pen(s, target, true);
++    }
+     if matches!(tool.kind, PaletteKind::Rect | PaletteKind::Ellipse) {
+         s.edit.mk.fill = tool.fill_color.map(nearest_fill_index);
+     }
 diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
 new file mode 100644
-index 0000000..9806707
+index 0000000..c8f0a65
 --- /dev/null
 +++ b/apps/desktop/src/embed.rs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,215 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
 +use rune_kit::Kit;
@@ -389,6 +602,15 @@ index 0000000..9806707
 +
 +#[cfg(target_arch = "wasm32")]
 +#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
++export function hostPen() {
++  const p = globalThis.__DL_HOST?.pen;
++  if (!p) return new Float64Array(0);
++  const tool = { erase: 1, shape: 2 + ["line", "arrow", "rect", "ellipse"].indexOf(p.shape) }[p.tool] ?? 0, mark = p.tool === "mark";
++  const c = parseInt(p.color[mark ? "mark" : "pen"].slice(1), 16);
++  return new Float64Array([tool, (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, p.width[p.tool], mark ? 0.35 : 1, p.tool === "pen" ? p.pressure : 0]);
++}
++export function hostPenPick(tool, color, width) { globalThis.__DL_HOST?.penPick?.(tool, color, width); }
++export function hostPenState(on, undo, redo) { globalThis.__DL_HOST?.penState?.({ on, undo, redo }); }
 +export function inkTake() { const h = globalThis.__DL_HOST; return h?.inkTake ? h.inkTake() : new Float64Array(0); }
 +export function inkView(v) { globalThis.__DL_HOST?.inkView?.(v); }
 +export function hostSave(b) { globalThis.__DL_HOST?.save(b.slice().buffer); }
@@ -414,6 +636,12 @@ index 0000000..9806707
 +    fn host_told(told: &str);
 +    #[wasm_bindgen(js_name = hostMark)]
 +    fn host_mark(why: u8, page: u32, id: &str, at: &[f64], text: &str, color: &str);
++    #[wasm_bindgen(js_name = hostPen)]
++    fn host_pen() -> Vec<f64>;
++    #[wasm_bindgen(js_name = hostPenPick)]
++    fn host_pen_pick(tool: u8, color: Option<String>, width: Option<f64>);
++    #[wasm_bindgen(js_name = hostPenState)]
++    fn host_pen_state(on: bool, undo: bool, redo: bool);
 +    #[wasm_bindgen(js_name = hostWake)]
 +    fn host_wake(wake: wasm_bindgen::JsValue);
 +    /// Whether the pen is out, and where the bars are (`MobileView::ink_view`).
@@ -492,6 +720,61 @@ index 0000000..9806707
 +        ONCE.call_once(|| host_wake(wasm_bindgen::closure::Closure::<dyn Fn()>::new(crate::boot::wake).into_js_value()));
 +    }
 +}
++
++/// What the desktop layout draws with, as the host's pen menu has it (the touch layout's ink comes from
++/// the host already drawn).
++pub struct Pen {
++    /// 0 ink, 1 the eraser, then the shapes: a line, an arrow, a rectangle, an ellipse.
++    pub tool: u8,
++    pub color: [f64; 3],
++    pub width: f64,
++    pub opacity: f64,
++    /// How much a pen's pressure changes the width, 0 to 1.
++    pub pressure: f64,
++}
++
++pub fn pen() -> Option<Pen> {
++    #[cfg(target_arch = "wasm32")]
++    if on()
++        && let [tool, r, g, b, width, opacity, pressure] = host_pen()[..]
++    {
++        return Some(Pen { tool: tool as u8, color: [r, g, b], width, opacity, pressure });
++    }
++    None
++}
++
++/// Gives the host's pen menu a tool picked here (`Pen::tool`), and a tool palette's colour and width.
++pub fn pick_pen(_tool: u8, _style: Option<([f64; 3], f64)>) {
++    #[cfg(target_arch = "wasm32")]
++    host_pen_pick(
++        _tool,
++        _style.map(|(c, _)| {
++            let [r, g, b] = c.map(|v| (v * 255.0).round() as u8);
++            format!("#{r:02x}{g:02x}{b:02x}")
++        }),
++        _style.map(|(_, w)| w),
++    );
++}
++
++/// Tells the host whether its pen menu belongs on screen and what can be taken back; only what is new.
++pub fn pen_state(on: bool, undo: bool, redo: bool) {
++    thread_local! {
++        static TOLD: std::cell::Cell<Option<(bool, bool, bool)>> = const { std::cell::Cell::new(None) };
++    }
++    let now = Some((on, undo, redo));
++    if TOLD.replace(now) != now {
++        #[cfg(target_arch = "wasm32")]
++        host_pen_state(on, undo, redo);
++    }
++}
++
++/// What the host's pen menu asked for since the last poll: 2 undo, 3 redo, 4 leave the pen (`pen.ts`).
++pub fn pen_asks() -> Vec<u8> {
++    #[cfg(target_arch = "wasm32")]
++    return ink_take().chunks_exact(8).map(|op| op[0] as u8).collect();
++    #[cfg(not(target_arch = "wasm32"))]
++    Vec::new()
++}
 diff --git a/apps/desktop/src/files/memory.rs b/apps/desktop/src/files/memory.rs
 index 28ae45b..b0e1737 100644
 --- a/apps/desktop/src/files/memory.rs
@@ -533,6 +816,23 @@ index 28ae45b..b0e1737 100644
  }
  
  /// Whether an untitled document's first save goes somewhere without asking: Google Drive's New
+diff --git a/apps/desktop/src/keymap.rs b/apps/desktop/src/keymap.rs
+index 6ea6762..06827d3 100644
+--- a/apps/desktop/src/keymap.rs
++++ b/apps/desktop/src/keymap.rs
+@@ -248,6 +248,12 @@ impl Layer {
+         matches!(self, Layer::Recording | Layer::Popup | Layer::Palette | Layer::ImageViewer | Layer::Dialog | Layer::Settings | Layer::Presentation)
+     }
+ 
++    /// Whether something is over the pages, or in their place.
++    pub fn covers(s: &App, tx: &Tx) -> bool {
++        use Layer::*;
++        [Palette, ImageViewer, Dialog, Settings, Presentation, Reading].into_iter().any(|l| l.open(s, tx))
++    }
++
+     fn open(self, s: &App, tx: &Tx) -> bool {
+         use Layer::*;
+         let tab = s.tab();
 diff --git a/apps/desktop/src/lib.rs b/apps/desktop/src/lib.rs
 index 6d73ed9..ea94216 100644
 --- a/apps/desktop/src/lib.rs
@@ -633,8 +933,58 @@ index 7af2040..0ef1a98 100644
  
  /// Reading mode's toolbar button, built as a tool's is (its size, padding, radius, words when
  /// the tools have theirs): on while reading, in an active tool's pressed fill.
+diff --git a/apps/desktop/src/tools.rs b/apps/desktop/src/tools.rs
+index d0e7304..90c438b 100644
+--- a/apps/desktop/src/tools.rs
++++ b/apps/desktop/src/tools.rs
+@@ -201,7 +201,7 @@ fn ends_as(s: &App, k: &Kit, labels: bool, narrow: bool, zoom: f32) -> (f32, f32
+         c => button_w(k, &c.to_string()) + 2.0,
+     };
+     // Width beside Page Layout while drawing (`markup::width_button`).
+-    let buttons = if narrow { 3.0 } else { 5.0 } + if s.edit.mk.tool.draws() { 1.0 } else { 0.0 };
++    let buttons = if narrow { 3.0 } else { 5.0 } + if s.edit.mk.tool.draws() && !crate::embed::on() { 1.0 } else { 0.0 };
+     let pct = t::zoom_percent(format_args!("{:.0}", zoom * 100.0));
+     let trail = buttons * step + number(&pct).max(56.0) + notes + 6.0;
+     (lead, trail)
+@@ -396,14 +396,21 @@ fn options(s: &App, k: &Kit, id: &'static str, pair: Split) -> Menu {
+         for (tool, words) in [(Tool::Ink, t::pen()), (Tool::Rect, t::markup_rectangle()), (Tool::Ellipse, t::markup_ellipse()), (Tool::Arrow, t::markup_arrow()), (Tool::Line, t::markup_line())] {
+             m = m.item(MenuItem::new(words).checked(tool == mk.pen).on_select(move |s: &mut App| {
+                 s.custom.menu = None;
++                markup::pick_host_pen(s, tool, false);
+                 markup::set_tool(s, tool);
+             }));
+         }
+-        m = m.separator();
++        if !crate::embed::on() || matches!(mk.pen, Tool::Rect | Tool::Ellipse) {
++            m = m.separator();
++        }
+         mk.ink
+     };
+-    m = m.group_label(t::colour());
+-    for (i, (name, _)) in markup::COLORS.iter().enumerate() {
++    // Drawings take the colour of the host's pen menu.
++    let colours = if crate::embed::on() && matches!(pair, Split::Draw) { &[][..] } else { &markup::COLORS[..] };
++    if !colours.is_empty() {
++        m = m.group_label(t::colour());
++    }
++    for (i, (name, _)) in colours.iter().enumerate() {
+         let swatch = markup::swatch(markup::color(i, matches!(pair, Split::Mark(Tool::Highlight))), 14.0, crate::chrome::kit(false));
+         m = m.item(MenuItem::new(name.text()).lead(swatch).checked(i == at).on_select(move |s: &mut App| {
+             s.custom.menu = None;
+@@ -420,7 +427,10 @@ fn options(s: &App, k: &Kit, id: &'static str, pair: Split) -> Menu {
+     }
+     if matches!(pair, Split::Draw) && matches!(mk.pen, Tool::Rect | Tool::Ellipse) {
+         let pen = mk.pen;
+-        m = m.separator().group_label(t::markup_fill());
++        if !colours.is_empty() {
++            m = m.separator();
++        }
++        m = m.group_label(t::markup_fill());
+         for f in std::iter::once(None).chain((0..markup::FILLS).map(Some)) {
+             let name = f.map_or(t::markup_fill_none(), markup::fill_name);
+             let swatch = markup::fill_swatch(f, 14.0, crate::chrome::kit(false));
 diff --git a/apps/desktop/src/viewer.rs b/apps/desktop/src/viewer.rs
-index 3b96bc9..359782d 100644
+index 3b96bc9..6c5a324 100644
 --- a/apps/desktop/src/viewer.rs
 +++ b/apps/desktop/src/viewer.rs
 @@ -683,7 +683,10 @@ pub fn edge_bars(s: &App, window: (f32, f32), body_y: f32, notes: bool, sidebar_
@@ -649,6 +999,15 @@ index 3b96bc9..359782d 100644
      let cx = sidebar_w.unwrap_or(inset);
      let cy = (s.canvas_at[1] - body_y).max(0.0);
      let right_w = (window.0 - (cx + cw)).max(inset);
+@@ -867,7 +870,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
+     let drawing = crate::edit::markup::pill(app, k);
+     let measuring = if crate::edit::measure::active(app) { crate::edit::measure::pill(app, k) } else { None };
+     // An agent's pill and the status pills stack over Drawing's or redaction's pill.
+-    let foot = if drawing.is_some() || measuring.is_some() { 76.0 } else { 12.0 };
++    let foot = if drawing.is_some() || crate::edit::markup::host_draws(app) || measuring.is_some() { 76.0 } else { 12.0 };
+     over.extend(drawing);
+     over.extend(measuring);
+     over.extend(crate::chrome::find_bar(app, k));
 diff --git a/crates/mobile-view/Cargo.toml b/crates/mobile-view/Cargo.toml
 index 1a31297..db7186f 100644
 --- a/crates/mobile-view/Cargo.toml
@@ -789,10 +1148,10 @@ index f5055d5..75a77d5 100644
              if now - g.down >= HOLD && self.sign.pending.is_none() {
 diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
 new file mode 100644
-index 0000000..bdbde40
+index 0000000..e2cdd39
 --- /dev/null
 +++ b/crates/mobile-view/src/host_ink.rs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,229 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
 +use super::*;
@@ -955,36 +1314,71 @@ index 0000000..bdbde40
 +    /// Whole lines the eraser crossed go.
 +    fn host_erase(&mut self, head: &[f64], points: &[f64]) -> Result<(), String> {
 +        let Some((page, path)) = self.host_points(head, points) else { return Ok(()) };
-+        let reach = head[3];
-+        let near = |p: [f64; 2], a: [f64; 2], b: [f64; 2], reach: f64| {
-+            let d = [b[0] - a[0], b[1] - a[1]];
-+            let len = d[0] * d[0] + d[1] * d[1];
-+            let t = if len > 0. { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len).clamp(0., 1.) } else { 0. };
-+            (p[0] - a[0] - d[0] * t).hypot(p[1] - a[1] - d[1] * t) <= reach
-+        };
-+        let hit = |line: &[[f64; 2]], width: f64| {
-+            let reach = reach + width / 2.;
-+            path.iter().any(|e| {
-+                let e = [e[0], e[1]];
-+                line.first().is_some_and(|p| near(e, *p, *p, reach)) || line.windows(2).any(|s| near(e, s[0], s[1], reach))
-+            })
-+        };
-+        let items: Vec<_> = annots::list(self.editor()?, page)
-+            .map_err(|e| e.to_string())?
-+            .into_iter()
-+            .filter(|a| {
-+                a.markup.as_ref().is_some_and(|m| match &m.shape {
-+                    Shape::Ink(lines) => lines.iter().any(|l| hit(l, m.width)),
-+                    Shape::PressureInk(lines) => lines.iter().any(|l| hit(&l.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>(), m.width)),
-+                    shape => outline(shape, m.width).is_some_and(|l| hit(&l, m.width)),
-+                })
-+            })
-+            .map(|a| (page, a.annot))
-+            .collect();
++        let path: Vec<_> = path.iter().map(|p| [p[0], p[1]]).collect();
++        let items = crossed(self.editor()?, page, &path, head[3])?;
 +        if items.is_empty() {
 +            return Ok(());
 +        }
 +        self.apply(Op::DeleteAnnots { items })
++    }
++}
++
++/// The drawings on `page` that an eraser `reach` wide to each side crossed on its `path`.
++pub fn crossed(ed: &EditDoc, page: usize, path: &[[f64; 2]], reach: f64) -> Result<Vec<(usize, reader_ops::pdf::Ref)>, String> {
++    let near = |p: [f64; 2], a: [f64; 2], b: [f64; 2], reach: f64| {
++        let d = [b[0] - a[0], b[1] - a[1]];
++        let len = d[0] * d[0] + d[1] * d[1];
++        let t = if len > 0. { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len).clamp(0., 1.) } else { 0. };
++        (p[0] - a[0] - d[0] * t).hypot(p[1] - a[1] - d[1] * t) <= reach
++    };
++    // A quick eraser's points lie far apart: what is between them counts too.
++    let mut steps: Vec<[f64; 2]> = path.first().copied().into_iter().collect();
++    for w in path.windows(2) {
++        let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
++        let n = (d[0].hypot(d[1]) / reach.max(0.5)).ceil().clamp(1., 1000.);
++        steps.extend((1..=n as usize).map(|i| i as f64 / n).map(|t| [w[0][0] + d[0] * t, w[0][1] + d[1] * t]));
++    }
++    let hit = |line: &[[f64; 2]], width: f64| {
++        let reach = reach + width / 2.;
++        steps.iter().any(|e| line.first().is_some_and(|p| near(*e, *p, *p, reach)) || line.windows(2).any(|s| near(*e, s[0], s[1], reach)))
++    };
++    Ok(annots::list(ed, page)
++        .map_err(|e| e.to_string())?
++        .into_iter()
++        .filter(|a| {
++            a.markup.as_ref().is_some_and(|m| match &m.shape {
++                Shape::Ink(lines) => lines.iter().any(|l| hit(l, m.width)),
++                Shape::PressureInk(lines) => lines.iter().any(|l| hit(&l.iter().map(|p| [p[0], p[1]]).collect::<Vec<_>>(), m.width)),
++                shape => outline(shape, m.width).is_some_and(|l| hit(&l, m.width)),
++            })
++        })
++        .map(|a| (page, a.annot))
++        .collect())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn an_eraser_takes_the_drawings_it_crosses() {
++        let mut s = MobileView::new();
++        s.open_bytes("a.pdf", reader_ops::edit::blank_pdf(300., 300.)).expect("open");
++        for shape in [
++            Shape::Ink(vec![vec![[10., 10.], [10., 90.]]]),
++            Shape::Line { from: [30., 10.], to: [30., 90.], start_end: Default::default(), end_end: Default::default() },
++            Shape::Square([50., 10., 90., 90.]),
++            Shape::Circle([110., 10., 150., 90.]),
++            Shape::Highlight(vec![[0., 0., 200., 100.]]),
++        ] {
++            let (id, date) = annots::stamp();
++            s.editor().unwrap().apply(Op::AddMarkup { page: 0, markup: Markup { shape, ..Markup::default() }, id, date }).unwrap();
++        }
++        let mut crossed = |path: &[[f64; 2]]| super::crossed(s.editor().unwrap(), 0, path, 2.).unwrap().len();
++        assert_eq!(crossed(&[[5., 50.], [40., 50.]]), 2, "two points on either side of both lines");
++        assert_eq!(crossed(&[[70., 50.]]), 0, "inside a rectangle is not on it");
++        assert_eq!(crossed(&[[0., 50.], [200., 50.]]), 4, "all but the highlight");
++        assert_eq!(crossed(&[]), 0);
 +    }
 +}
 diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs

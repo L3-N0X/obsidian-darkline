@@ -148,6 +148,7 @@ export class DarklineView extends FileView {
       saveAs: (options, bytes) => this.writeNew(file, options, bytes),
       press: () => this.pressed(),
       penState: (state) => this.bar?.state(state),
+      penPick: (tool, color, width) => this.bar?.take(tool, color, width),
       mark: (mark) => this.marked(file, host, mark),
       told: (told) => this.told(file, host, told),
     };
@@ -287,8 +288,17 @@ export class DarklineView extends FileView {
     this.bar = new PenBar(
       this.contentEl,
       host.pen,
-      { undo: () => host.penUndo?.(), redo: () => host.penRedo?.(), done: () => host.penDone?.() },
-      () => void this.plugin.save(),
+      {
+        undo: () => host.penUndo?.(),
+        redo: () => host.penRedo?.(),
+        done: () => host.penDone?.(),
+        // Darkline's shortcuts work while its frame has the focus.
+        back: () => this.frame?.contentWindow?.focus(),
+      },
+      () => {
+        void this.plugin.save();
+        host.wake?.(); // the desktop layout looks what to draw then
+      },
     );
   }
 

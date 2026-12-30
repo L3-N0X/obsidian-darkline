@@ -105,6 +105,11 @@ export interface Host {
   /** A press in the frame. True when it closed one of Obsidian's menus and is used up by that. */
   press(): boolean;
   penState(state: PenState): void;
+  /**
+   * A tool of the desktop layout's own menus: 0 the pen, from 2 on the shapes as in pen-settings.ts. Its
+   * palettes set a colour and a width, too.
+   */
+  penPick(tool: number, color?: string, width?: number): void;
   mark(mark: Mark): void;
   told(told: Told): void;
 

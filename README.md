@@ -116,7 +116,8 @@ A PDF often contains only the letters it uses. If you type one that is missing, 
 
 <br>
 
-- Pin the colours and thicknesses you use. To change or remove one, press long on it.
+- **Draw** opens it on every device, with the same colours, thicknesses and shapes.
+- Pin the colours and thicknesses you use. To change or remove one, press long on it or right-click it.
 - The colour picker mixes in HSV or OKLCH and takes pasted colours: `#e03131`, `rgb(…)`, `oklch(…)` or names.
 - Undo and redo are right beside the colours.
 

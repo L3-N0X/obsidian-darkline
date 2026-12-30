@@ -51,6 +51,8 @@ interface Actions {
   undo(): void;
   redo(): void;
   done(): void;
+  /** Gives the keyboard back to the PDF. */
+  back(): void;
 }
 
 export class PenBar {
@@ -76,6 +78,7 @@ export class PenBar {
     // Obsidian opens its side panels on a swipe; not from here.
     for (const t of ["touchstart", "touchmove"])
       this.bar.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    this.keepFocus(this.bar);
     this.fit = new ResizeObserver(() => this.draw());
     this.fit.observe(parent);
     this.hide();
@@ -112,6 +115,23 @@ export class PenBar {
     this.offer = !which;
     this.close();
     this.save();
+  }
+
+  /** What was chosen in Darkline's own menus: 0 the pen, from 2 on the shapes. */
+  take(tool: number, color?: string, width?: number) {
+    const { pen } = this;
+    this.close();
+    pen.tool = tool < 2 ? "pen" : "shape";
+    if (tool >= 2) pen.shape = SHAPES[tool - 2];
+    if (color) pen.color.pen = color;
+    if (width) pen.width[pen.tool] = Math.min(WIDTHS[pen.tool][1], Math.max(WIDTHS[pen.tool][0], width));
+    this.save();
+  }
+  /** A press here must not take the keyboard from the PDF, except to type. */
+  private keepFocus(el: HTMLElement) {
+    el.addEventListener("mousedown", (e) => {
+      if (!(e.target as HTMLElement).closest("input, label")) e.preventDefault();
+    });
   }
 
   draw() {
@@ -281,7 +301,9 @@ export class PenBar {
   }
   close() {
     if (!this.panel) return;
+    const typed = this.panel.el.contains(this.doc.activeElement);
     this.panel.el.remove();
+    if (typed) this.actions.back();
     this.doc.removeEventListener("pointerdown", this.panel.away, true);
     this.panel = null;
     this.draw();
@@ -294,6 +316,7 @@ export class PenBar {
     const el = this.parent.createDiv({ cls: `dl-panel dl-panel-${kind}`, attr: { role: "dialog" } });
     for (const t of ["touchstart", "touchmove"])
       el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    this.keepFocus(el);
     const away = (e: PointerEvent) => {
       if (!el.contains(e.target as Node) && !this.bar.contains(e.target as Node)) this.close();
     };

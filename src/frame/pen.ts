@@ -278,6 +278,7 @@ H.inkTake = () => {
 };
 let told = "";
 const tell = () => {
+  if (!cv) return; // the desktop layout draws by itself and tells the plugin so
   const s: PenState = {
       on: view.on,
       undo: view.undo || pending.length > 0,
