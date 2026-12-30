@@ -88,15 +88,35 @@ if (process.argv[3] === "settings") {
   }
   process.exit();
 }
-const kept = await ev(`JSON.stringify([${P}.settings.buttons,${P}.settings.darkline])`);
+const kept = await ev(`JSON.stringify([${P}.settings.buttons,${P}.settings.darkline,${P}.settings.toolbar])`);
 await ev(
-  `(async()=>{Object.assign(${P}.settings,{buttons:["pages","highlight","draw","sign","add","read","undo","find"],darkline:""});await ${P}.save()})()`,
+  `(async()=>{Object.assign(${P}.settings,{buttons:["pages","highlight","draw","sign","add","read","undo","find"],darkline:"",toolbar:"bar"});await ${P}.save()})()`,
 );
 await size(900, 1100, true);
 await open();
 const a = await names();
 is("the usual buttons", /Pages\|Highlight\|Draw\|Sign\|Add\|All tools\|Reading mode\|Find\|More/.test(a), a);
+is("no way back to Darkline's own start page", !/(^|\|)Back(\||$)/.test(a), a);
 await shot("tablet");
+const top = () => ev(`app.workspace.activeLeaf.view.host.place()[3]`);
+const before = await top();
+for (const side of ["left", "right"]) {
+  await ev(
+    `(()=>{${P}.settings.toolbar=${JSON.stringify(side)};app.workspace.activeLeaf.view.showButtons()})()`,
+  );
+  await zz(700);
+  const r = JSON.parse(
+    await ev(
+      `(()=>{const f=app.workspace.activeLeaf.view.frame,b=[...f.contentDocument.querySelectorAll('button')].filter(b=>/^(Pages|Highlight|Draw|Sign|Add|All tools|Reading mode|Undo|Find|More)$/.test(b.getAttribute('aria-label'))).map(b=>b.getBoundingClientRect());return JSON.stringify({n:b.length,l:Math.min(...b.map(r=>r.left)),r:f.clientWidth-Math.max(...b.map(r=>r.right))})})()`,
+    ),
+  );
+  is(`it floats on the ${side}`, r.n === 10 && r[side[0]] < 30 && r[side[0]] >= 0, JSON.stringify(r));
+  await shot(`tablet-${side}`);
+}
+is("the page moves up into the bar's room", (await top()) < before - 40, `${before} > ${await top()}`);
+await ev(`(()=>{${P}.settings.toolbar="bar";app.workspace.activeLeaf.view.showButtons()})()`);
+await zz(500);
+is("and back", (await top()) === before, String(await top()));
 await ev(`(()=>{app.setting.open();app.setting.openTabById("darkline-pdf")})()`);
 await zz(700);
 await shot("settings");
@@ -150,7 +170,7 @@ const g = await names();
 is("and used at the next PDF", g.length < f.length, g);
 await shot("desktop-own");
 await ev(
-  `(async()=>{const [b,d]=${kept};Object.assign(${P}.settings,{buttons:b,darkline:d});await ${P}.save()})()`,
+  `(async()=>{const [b,d,t]=${kept};Object.assign(${P}.settings,{buttons:b,darkline:d,toolbar:t});await ${P}.save()})()`,
 );
 console.log(
   "errors",

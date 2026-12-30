@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
-index 5905a54..fa3d44b 100644
+index 5905a54..393cf58 100644
 --- a/apps/desktop/src/app.rs
 +++ b/apps/desktop/src/app.rs
 @@ -886,6 +886,16 @@ pub fn setup(s: &mut App, waker: Waker) {
@@ -8,7 +8,7 @@ index 5905a54..fa3d44b 100644
      let mut changed = false;
 +    if crate::embed::on() {
 +        crate::embed::wakes();
-+        if s.tab().is_some_and(|t| t.doc.is_some() && !t.view.layout.is_empty())
++        while s.tab().is_some_and(|t| t.doc.is_some() && !t.view.layout.is_empty())
 +            && let Some(ask) = crate::embed::take_ask()
 +        {
 +            crate::edit::markup::host_ask(s, &ask);
@@ -208,7 +208,7 @@ index 4255642..ca38bb2 100644
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
 diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
-index 0dd521a..8ee703d 100644
+index 0dd521a..4c72d13 100644
 --- a/apps/desktop/src/edit/markup.rs
 +++ b/apps/desktop/src/edit/markup.rs
 @@ -804,6 +804,61 @@ fn mark_selection(s: &mut App, tool: Tool) {
@@ -249,7 +249,7 @@ index 0dd521a..8ee703d 100644
 +
 +/// What the host asks of a highlight: shown and picked, or deleted.
 +pub fn host_ask(s: &mut App, ask: &reader_mobile_view::host_links::Ask) {
-+    if ask.verb == "bar" {
++    if matches!(ask.verb.as_str(), "bar" | "side") {
 +        return; // the other layout's; this one has Customize toolbar…
 +    }
 +    let found = super::editor(s).and_then(|ed| ask.find(&ed.doc)).map(|(p, a)| (p, a.annot, a.rect));
@@ -343,10 +343,10 @@ index 0dd521a..8ee703d 100644
          "fill-none" => pick_fill(s, None),
 diff --git a/apps/desktop/src/embed.rs b/apps/desktop/src/embed.rs
 new file mode 100644
-index 0000000..65ee781
+index 0000000..9806707
 --- /dev/null
 +++ b/apps/desktop/src/embed.rs
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,145 @@
 +//! Running inside a host page (an Obsidian view): one document, the host's tabs and colours.
 +use rune::Color;
 +use rune_kit::Kit;
@@ -416,7 +416,7 @@ index 0000000..65ee781
 +    fn host_mark(why: u8, page: u32, id: &str, at: &[f64], text: &str, color: &str);
 +    #[wasm_bindgen(js_name = hostWake)]
 +    fn host_wake(wake: wasm_bindgen::JsValue);
-+    /// Whether the pen is out (`MobileView::ink_view`).
++    /// Whether the pen is out, and where the bars are (`MobileView::ink_view`).
 +    #[wasm_bindgen(js_name = inkView)]
 +    pub fn ink_view(view: &[f64]);
 +    /// How the host has its queue read now: nothing else runs a poll while the app is idle.
@@ -458,6 +458,14 @@ index 0000000..65ee781
 +pub fn buttons() -> Option<Vec<String>> {
 +    #[cfg(target_arch = "wasm32")]
 +    return Some(js_sys::Reflect::get(&host()?, &"buttons".into()).ok()?.as_string()?.split(',').map(str::to_owned).collect());
++    #[cfg(not(target_arch = "wasm32"))]
++    None
++}
++
++/// `__DL_HOST.toolbar`: the side the touch layout's buttons float at, if any.
++pub fn side() -> Option<reader_mobile_view::Side> {
++    #[cfg(target_arch = "wasm32")]
++    return reader_mobile_view::Side::parse(&js_sys::Reflect::get(&host()?, &"toolbar".into()).ok()?.as_string()?);
 +    #[cfg(not(target_arch = "wasm32"))]
 +    None
 +}
@@ -538,7 +546,7 @@ index 6d73ed9..ea94216 100644
  #[cfg(feature = "ocr-native")]
  pub mod ocr;
 diff --git a/apps/desktop/src/mobile_web.rs b/apps/desktop/src/mobile_web.rs
-index 01148de..9a5ad03 100644
+index 01148de..82cc059 100644
 --- a/apps/desktop/src/mobile_web.rs
 +++ b/apps/desktop/src/mobile_web.rs
 @@ -152,6 +152,7 @@ export async function mobileAction(kind,name,bytes,id,keys,exported,user) {
@@ -549,12 +557,13 @@ index 01148de..9a5ad03 100644
      const link = document.createElement('a');
      link.download = name;
      link.href = URL.createObjectURL(file);
-@@ -257,6 +258,15 @@ fn init() -> Browser {
+@@ -257,6 +258,16 @@ fn init() -> Browser {
      crate::store::start();
      let mut reader = MobileView::new();
      reader.hold_home = true;
 +    reader.single = crate::embed::on();
 +    reader.bar = crate::embed::buttons();
++    reader.side = crate::embed::side();
 +    if reader.single {
 +        crate::embed::ink_waker(
 +            Closure::<dyn Fn()>::new(|| boot::wake()).into_js_value(),
@@ -565,7 +574,7 @@ index 01148de..9a5ad03 100644
      reader.set_tablet_hint(tablet());
      let tab_layout = crate::store::state().get("tablet_tabs").unwrap_or(reader.tab_layout);
      reader.tab_layout = tab_layout;
-@@ -427,6 +437,31 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -427,6 +438,32 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
              ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
          }
      }
@@ -576,7 +585,8 @@ index 01148de..9a5ad03 100644
 +            changed = true;
 +        }
 +        crate::embed::ink_view(&s.ink_view());
-+        if s.has_document()
++        // All there are: two asks at once wake us once.
++        while s.has_document()
 +            && let Some(ask) = crate::embed::take_ask()
 +        {
 +            s.host_ask(&ask);
@@ -597,7 +607,7 @@ index 01148de..9a5ad03 100644
      while let Some((request, group)) = s.take_group_request() {
          let saving = s.saving_request(&request);
          let sign_image = matches!(&request, Request::SignImage);
-@@ -540,8 +575,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+@@ -540,8 +577,10 @@ fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
      }
      // An IndexedDB read can install a document after the last input event.
      // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
@@ -779,18 +789,18 @@ index f5055d5..75a77d5 100644
              if now - g.down >= HOLD && self.sign.pending.is_none() {
 diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
 new file mode 100644
-index 0000000..e890403
+index 0000000..bdbde40
 --- /dev/null
 +++ b/crates/mobile-view/src/host_ink.rs
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,194 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
 +use super::*;
 +use reader_ops::edit::annots::{self, LineEnding, Markup, Shape};
 +use std::cell::{Cell, RefCell};
 +
-+/// Whether the pen is out and what it can take back: `[inking, undo, redo]`.
-+pub type InkView = [f64; 3];
++/// Whether the pen is out, what it can take back, and what the bars cover: `[inking, undo, redo, x, y, w, h]`.
++pub type InkView = [f64; 7];
 +/// Numbers before an operation's points: kind, point count, page, width, r, g, b, opacity.
 +const HEAD: usize = 8;
 +
@@ -838,7 +848,9 @@ index 0000000..e890403
 +    pub fn ink_view(&self) -> InkView {
 +        let inking = self.doc.is_some() && self.tool == Some(Tool::Ink) && self.sheet.is_none() && !self.reading;
 +        let (undo, redo) = self.edit.as_ref().map_or((false, false), |e| (e.can_undo(), e.can_redo()));
-+        [inking, undo, redo].map(|v| f64::from(u8::from(v)))
++        let [inking, undo, redo] = [inking, undo, redo].map(|v| f64::from(u8::from(v)));
++        let [x, y, w, h] = ui::covered(self).map(f64::from);
++        [inking, undo, redo, x, y, w, h]
 +    }
 +
 +    /// Called wherever the scroll or the zoom changes.
@@ -977,10 +989,10 @@ index 0000000..e890403
 +}
 diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs
 new file mode 100644
-index 0000000..79a1ab7
+index 0000000..e9be8c6
 --- /dev/null
 +++ b/crates/mobile-view/src/host_links.rs
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,306 @@
 +//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
 +//! back from a link to the highlight. Used by this layout and the desktop's.
 +use super::*;
@@ -1018,7 +1030,7 @@ index 0000000..79a1ab7
 +    pub color: String,
 +}
 +
-+/// What the host asks: `go` to a highlight or `delete` it.
++/// What the host asks: `go` to a highlight or `delete` it, show other buttons (`bar`), or have them elsewhere (`side`).
 +pub struct Ask {
 +    pub verb: String,
 +    pub page: usize,
@@ -1161,6 +1173,10 @@ index 0000000..79a1ab7
 +            self.bar = Some(ask.id.split(',').map(str::to_owned).collect());
 +            return;
 +        }
++        if ask.verb == "side" {
++            self.set_side(ui::Side::parse(&ask.id));
++            return;
++        }
 +        let found = self.editor().ok().and_then(|ed| ask.find(ed));
 +        if ask.verb == "delete" {
 +            if let Some((page, a)) = found
@@ -1204,6 +1220,42 @@ index 0000000..79a1ab7
 +        let all = "pages,highlight,underline,strikeout,draw,note,text,edit-text,stamp,sign,add,read,undo,find";
 +        s.host_ask(&Ask::parse(&format!("bar\t0\t{all}\t")).unwrap());
 +        assert_eq!(crate::ui::placed(&s).1.len(), 7, "as many as fit");
++    }
++
++    #[test]
++    fn a_host_has_the_bar_at_a_side() {
++        let mut s = view();
++        s.resize([900., 800.], 1.);
++        let top = s.layout.tops[0];
++        s.host_ask(&Ask::parse("side\t0\tright\t").unwrap());
++        assert!(s.layout.tops[0] < top, "the page has the bar's room");
++        assert_eq!(crate::ui::placed(&s).0.len(), 8);
++        let [x, y, w, h] = crate::ui::covered(&s);
++        assert!(x + w <= 900. && y >= 0. && y + h <= 800. - 76. && h == 9. * 48. + 8.);
++        s.host_ask(&Ask::parse("side\t0\tleft\t").unwrap());
++        assert_eq!(crate::ui::covered(&s)[0], 12.);
++        s.host_ask(&Ask::parse("side\t0\tbar\t").unwrap());
++        assert_eq!((s.scroll[1], s.layout.tops[0]), (0., top), "nothing is left under the bar");
++        s.host_ask(&Ask::parse("side\t0\tleft\t").unwrap());
++        // Lower: fewer buttons, still inside. Narrow: the bars for phones.
++        s.resize([900., 400.], 1.);
++        let [_, y, _, h] = crate::ui::covered(&s);
++        assert!(crate::ui::placed(&s).0.len() < 8 && y + h <= 400. - 76.);
++        s.resize([390., 800.], 1.);
++        assert!(s.side().is_none() && !crate::ui::placed(&s).1.is_empty());
++        s.host_ask(&Ask::parse("side\t0\tbar\t").unwrap());
++        s.resize([900., 800.], 1.);
++        assert_eq!(s.layout.tops[0], top);
++    }
++
++    #[test]
++    fn a_host_keeps_its_document_open() {
++        let mut s = view();
++        s.select_tool(Tool::Ink);
++        s.back();
++        assert!(s.tool.is_none());
++        s.back();
++        assert!(s.has_document());
 +    }
 +
 +    fn view() -> MobileView {
@@ -1627,7 +1679,7 @@ index 0000000..cd16960
 +    }
 +}
 diff --git a/crates/mobile-view/src/lib.rs b/crates/mobile-view/src/lib.rs
-index 2ada37e..88dbe64 100644
+index 2ada37e..bd9848d 100644
 --- a/crates/mobile-view/src/lib.rs
 +++ b/crates/mobile-view/src/lib.rs
 @@ -4,6 +4,9 @@ mod editing;
@@ -1640,7 +1692,15 @@ index 2ada37e..88dbe64 100644
  mod markup;
  mod navigation;
  mod ocr;
-@@ -282,6 +285,14 @@ pub struct MobileView {
+@@ -16,6 +19,7 @@ mod search;
+ mod selection;
+ mod signature;
+ mod ui;
++pub use ui::Side;
+ 
+ pub use gesture::Phase;
+ use reader_core::tabs::{TabGroup, TabLayout};
+@@ -282,6 +286,16 @@ pub struct MobileView {
      paint: render::Paint,
      /// A host rendering between frames can keep Home visible until the first previews land.
      pub hold_home: bool,
@@ -1648,6 +1708,8 @@ index 2ada37e..88dbe64 100644
 +    pub single: bool,
 +    /// The bars' buttons, by name, where a host lets them be chosen (`ui::bars`).
 +    pub bar: Option<Vec<String>>,
++    /// The bar as a pill at this side, where there is room (`side()`).
++    pub side: Option<ui::Side>,
 +    /// The stylus: whether it is down, and the pressure behind each point of `stroke`.
 +    pen: gesture::Pen,
 +    /// The revision last seen, since when, and the one last sent to the host.
@@ -1655,20 +1717,48 @@ index 2ada37e..88dbe64 100644
      /// While held, the Home recents as they were when the open began. Opening reorders or
      /// adds a row; shown at once, it pushes Home's buttons down for the frames before the reveal.
      opening: Option<Vec<recents::RecentFile>>,
-@@ -373,6 +384,10 @@ impl MobileView {
+@@ -373,6 +387,11 @@ impl MobileView {
              gesture: Default::default(),
              paint: Default::default(),
              hold_home: false,
 +            single: false,
 +            bar: None,
++            side: None,
 +            pen: Default::default(),
 +            autosave: (0, 0.0, 0),
              opening: None,
              requests: Default::default(),
              recents: Default::default(),
-@@ -526,10 +541,10 @@ impl MobileView {
+@@ -525,11 +544,37 @@ impl MobileView {
+     fn rtl(&self) -> bool {
          reader_i18n::Language::current().rtl()
      }
++    /// Where the bar floats beside the page; `None` while it goes across the top.
++    pub fn side(&self) -> Option<ui::Side> {
++        // Room for the selection's actions between a pill at each side, and for a few buttons.
++        let [w, h] = self.viewport;
++        self.side.filter(|_| w - self.insets[1] - self.insets[3] >= 560. && h >= 320.)
++    }
++    /// What the bar takes from the top of the page.
++    pub(crate) fn head(&self) -> f32 {
++        if self.side().is_some() { 0. } else { 52. }
++    }
++    /// The width to leave free for a side pill by what is centred: as much at both sides.
++    pub(crate) fn beside(&self) -> f32 {
++        if self.side().is_some() { 2. * ui::BESIDE } else { 0. }
++    }
++    /// The bar at another place; what was at the top of the free page still is.
++    pub fn set_side(&mut self, side: Option<ui::Side>) {
++        if self.side == side {
++            return;
++        }
++        let anchor = (!self.layout.is_empty()).then(|| self.anchor(Point::new(0., self.head())));
++        self.side = side;
++        if let Some(a) = anchor {
++            self.relayout(self.zoom() / self.fit);
++            self.restore(a, Point::new(0., self.head()));
++        }
++    }
      pub fn rail_active(&self) -> bool {
 -        self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
 +        !self.single && self.tablet_mode() && self.tab_layout.vertical && Self::tablet_landscape(self.window)
@@ -1679,7 +1769,16 @@ index 2ada37e..88dbe64 100644
              && !self.rail_active()
              && (Self::tablet_landscape(self.window) || self.pages.len() > 1)
      }
-@@ -1418,6 +1433,9 @@ impl MobileView {
+@@ -1398,7 +1443,7 @@ impl MobileView {
+             return;
+         }
+         self.read_page = page;
+-        let header = if self.horizontal_tabs() { 112. } else { 64. };
++        let header = if self.horizontal_tabs() { 112. } else { self.head() + 12. };
+         self.scroll = [(self.layout.lefts[page] - 12.).max(0.), self.layout.tops[page] - header - self.insets[0]];
+         self.pan(0., 0.);
+     }
+@@ -1418,6 +1463,9 @@ impl MobileView {
          if offset != self.offset.get() {
              self.offset.snap(offset);
          }
@@ -1689,7 +1788,7 @@ index 2ada37e..88dbe64 100644
      }
  
      pub fn pan(&mut self, dx: f32, dy: f32) {
-@@ -1436,7 +1454,9 @@ impl MobileView {
+@@ -1436,16 +1484,18 @@ impl MobileView {
          let widest = self.layout.sizes.iter().map(|s| s.w).fold(1., f32::max);
          let [top, right, bottom, left] = self.view_insets();
          self.fit = ((self.viewport[0] - 16. - right - left).max(1.) / widest).clamp(0.01, 8.);
@@ -1700,7 +1799,27 @@ index 2ada37e..88dbe64 100644
          self.layout = Layout::new(self.layout.sizes.clone(), z, self.viewport, self.scale);
          // Reserve just the leading and trailing gutters. Pages scroll under the bars;
          // hiding the chrome never shifts text out from under a finger.
-@@ -1641,7 +1661,7 @@ impl MobileView {
+         if let Some(&first) = self.layout.tops.first() {
+             let strip = if self.horizontal_tabs() { 48. } else { 0. };
+             let header = if self.sheet == Some(Sheet::Find) {
+-                128.
++                self.head() + 76.
+             } else {
+-                64.
++                self.head() + 12.
+             } + strip;
+             let lead = ((header + top - first).max(0.) * self.scale).round() / self.scale;
+             for y in self
+@@ -1457,7 +1507,7 @@ impl MobileView {
+             {
+                 *y += lead;
+             }
+-            let dock = if self.viewport[0] - right - left >= 680. {
++            let dock = if self.side().is_some() || self.viewport[0] - right - left >= 680. {
+                 68.
+             } else {
+                 124.
+@@ -1641,7 +1691,7 @@ impl MobileView {
                      self.show(Some(Sheet::Note));
                      return;
                  }
@@ -1709,6 +1828,15 @@ index 2ada37e..88dbe64 100644
                      self.chrome = !self.chrome;
                  }
              }
+@@ -1662,6 +1712,8 @@ impl MobileView {
+             self.tool = None;
+             self.selection = None;
+             self.sign.pending = None;
++        } else if self.single {
++            // The host closes the document.
+         } else if self.dirty() {
+             self.show(Some(Sheet::Close));
+         } else {
 diff --git a/crates/mobile-view/src/markup.rs b/crates/mobile-view/src/markup.rs
 index 82929a1..96452c6 100644
 --- a/crates/mobile-view/src/markup.rs
@@ -1759,29 +1887,66 @@ index 82929a1..96452c6 100644
          }
          self.stroke.clear();
          Ok(())
+diff --git a/crates/mobile-view/src/navigation.rs b/crates/mobile-view/src/navigation.rs
+index ec7dedc..2f443bf 100644
+--- a/crates/mobile-view/src/navigation.rs
++++ b/crates/mobile-view/src/navigation.rs
+@@ -74,7 +74,7 @@ impl MobileView {
+                 self.goto(page);
+                 if let Some(top) = top {
+                     let at = self.layout.to_view(page, Point::new(0.0, top));
+-                    self.scroll[1] = (at.y - 64.0 - self.insets[0]).max(0.0);
++                    self.scroll[1] = (at.y - self.head() - 12. - self.insets[0]).max(0.0);
+                     self.pan(0., 0.);
+                 }
+                 true
 diff --git a/crates/mobile-view/src/ui.rs b/crates/mobile-view/src/ui.rs
-index b5154f7..824dacf 100644
+index b5154f7..1a177bf 100644
 --- a/crates/mobile-view/src/ui.rs
 +++ b/crates/mobile-view/src/ui.rs
-@@ -5,6 +5,8 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
+@@ -5,6 +5,10 @@ use rune::{Icon, ScrollSpec, TextStyle, TouchPhase};
  use std::marker::PhantomData;
  
  mod bars;
++pub use bars::Side;
++pub(crate) use bars::{BESIDE, covered};
 +#[cfg(test)]
 +pub(crate) use bars::placed;
  mod forms;
  mod loupe;
  mod ocr;
-@@ -76,7 +78,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -76,7 +80,8 @@ impl<H: Host> Ui<'_, H> {
                  root = match s.sheet {
                      // A compact IME editor owns the top row, including its own Close action.
                      Some(Sheet::Find | Sheet::Input | Sheet::Sign) if compact => root,
 -                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false, false)),
++                    Some(Sheet::Find | Sheet::Input) if s.side().is_some() => self.side_done(root),
 +                    Some(Sheet::Find | Sheet::Input) => root.child(self.top_bar(false)),
                      _ => self.bars(root, doc.page_count()),
                  };
                  if s.shows_readonly_notice() && !top_sheet {
-@@ -346,6 +348,9 @@ impl<H: Host> Ui<'_, H> {
+@@ -94,7 +99,7 @@ impl<H: Host> Ui<'_, H> {
+         let toast = s.whats_new.notice && !s.whats_new.open && s.sheet.is_none();
+         if message.is_some() || recognition.is_some() {
+             let [_, right, bottom, left] = s.view_insets();
+-            let width = (w - left - right - 32.).clamp(1., 560.);
++            let width = (w - left - right - 32. - s.beside()).clamp(1., 560.);
+             let above_dock = if s.doc.is_some() && !opening && s.chrome && s.tool.is_none() && !s.reading {
+                 136.
+             } else {
+@@ -193,9 +198,9 @@ impl<H: Host> Ui<'_, H> {
+         let k = self.k;
+         let [w, h] = s.viewport;
+         let [top, right, _, left] = s.view_insets();
+-        let width = (w - left - right - 32.).clamp(1., 560.);
++        let width = (w - left - right - 32. - s.beside()).clamp(1., 560.);
+         let strip = if s.horizontal_tabs() && !matches!(s.sheet, Some(Sheet::Find | Sheet::Input | Sheet::Sign)) { 48. } else { 0. };
+-        let y = top + if h < 440. { 48. } else { 56. } + strip + 8.;
++        let y = top + if s.side().is_some() { 0. } else if h < 440. { 48. } else { 56. } + strip + 8.;
+         let mut notice = row()
+             .key("mobile-readonly-notice")
+             .absolute(left + (w - left - right - width) / 2., y)
+@@ -346,6 +351,9 @@ impl<H: Host> Ui<'_, H> {
                      TouchPhase::Cancelled => Phase::Cancel,
                  };
                  let s = host.mobile();
@@ -1791,7 +1956,7 @@ index b5154f7..824dacf 100644
                  let before = (s.visible(), s.page());
                  s.touch(phase, e.id, Point::new(e.x, e.y), e.time);
                  if phase == Phase::Move && s.gesture.panning() && s.live_pan(before.0, before.1) {
-@@ -364,7 +369,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -364,7 +372,11 @@ impl<H: Host> Ui<'_, H> {
                      rune::Phase::Up if d.cancelled => Phase::Cancel,
                      rune::Phase::Up => Phase::End,
                  };
@@ -1804,7 +1969,7 @@ index b5154f7..824dacf 100644
                  tx.wake_after(std::time::Duration::ZERO);
              });
          let z = s.zoom();
-@@ -389,9 +398,17 @@ impl<H: Host> Ui<'_, H> {
+@@ -389,9 +401,17 @@ impl<H: Host> Ui<'_, H> {
                  };
                  page = page.child(hit);
              }
@@ -1824,7 +1989,7 @@ index b5154f7..824dacf 100644
                  rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height())
              };
              let mark = |t: Tool, r: Rect, ink: Color| match t {
-@@ -410,7 +427,8 @@ impl<H: Host> Ui<'_, H> {
+@@ -410,7 +430,8 @@ impl<H: Host> Ui<'_, H> {
                              page = page.child(mark(*tool, *r, *ink));
                          }
                      }
@@ -1834,7 +1999,7 @@ index b5154f7..824dacf 100644
                  }
              }
              for r in s.selected_rects_on_page(i) {
-@@ -437,7 +455,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -437,7 +458,7 @@ impl<H: Host> Ui<'_, H> {
              }
              if i == s.target.0 && s.stroke.len() > 1 {
                  let ink = if s.tool == Some(Tool::Signature) { rune_theme_opencode::scale("blue", night, 11) } else { s.swatch(Tool::Ink).paint() };
@@ -1844,10 +2009,10 @@ index b5154f7..824dacf 100644
              canvas = canvas.child(self.committed(page, i, z));
          }
 diff --git a/crates/mobile-view/src/ui/bars.rs b/crates/mobile-view/src/ui/bars.rs
-index bb3f897..5177c8e 100644
+index bb3f897..c1e397c 100644
 --- a/crates/mobile-view/src/ui/bars.rs
 +++ b/crates/mobile-view/src/ui/bars.rs
-@@ -8,19 +8,55 @@ pub(super) static PAGES: Icon = Icon {
+@@ -8,19 +8,124 @@ pub(super) static PAGES: Icon = Icon {
  
  type DockAction = (&'static str, &'static Icon, fn(&mut MobileView));
  
@@ -1858,8 +2023,6 @@ index bb3f897..5177c8e 100644
 -        actions.push((t::mobile_draw(), &icons::INK, |s| s.select_tool(Tool::Ink)));
 -        actions.push((t::mobile_sign(), &icons::SIGN, MobileView::sign));
 -        actions.push((t::mobile_add(), &ic::PLUS, |s| s.show(Some(Sheet::Tools))));
--    }
--    actions
 +/// What the bars hold, in order, unless a host says otherwise (`MobileView::bar`).
 +const BAR: [&str; 8] = ["pages", "highlight", "draw", "sign", "add", "read", "undo", "find"];
 +/// Those that stay in the top bar where the rest have a dock of their own, and while a tool is out.
@@ -1891,18 +2054,88 @@ index bb3f897..5177c8e 100644
 +    })
 +}
 +
-+/// The bars' buttons: in the top bar, and in the dock at the foot where the view is too narrow for
++/// Where a host has the bar as a pill floating at a side of the page, instead of across the top.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum Side {
++    Left,
++    Right,
++}
++impl Side {
++    /// `None`, the bar across the top, for anything else.
++    pub fn parse(s: &str) -> Option<Side> {
++        match s {
++            "left" => Some(Side::Left),
++            "right" => Some(Side::Right),
++            _ => None,
++        }
+     }
+-    actions
++}
++/// The pill's width, and how far it stays from the edges.
++const PILL: f32 = 56.;
++const GAP: f32 = 12.;
++/// What a side pill takes from the width beside it.
++pub(crate) const BESIDE: f32 = PILL + 2. * GAP;
++/// The room at the foot for the scrubber, a tool's controls and the host's pen menu.
++const FOOT: f32 = 76.;
++
++/// The tool a button takes out.
++fn tool_of(id: &str) -> Option<Tool> {
++    Some(match id {
++        "highlight" => Tool::Highlight,
++        "underline" => Tool::Underline,
++        "strikeout" => Tool::Strikeout,
++        "draw" => Tool::Ink,
++        "note" => Tool::Note,
++        "text" => Tool::AddText,
++        "edit-text" => Tool::EditText,
++        "stamp" => Tool::Stamp,
++        "sign" => Tool::Signature,
++        _ => return None,
++    })
++}
++
++/// The side pill's buttons, before Aa (while reading) and ⋯.
++fn side_buttons(s: &MobileView) -> Vec<&str> {
++    placed(s).0.into_iter().filter(|id| !s.reading || (*id != "read" && ENDS.contains(id))).collect()
++}
++
++/// From where to where the side pill may reach.
++fn side_room(s: &MobileView) -> (f32, f32) {
++    let [top, _, bottom, _] = s.view_insets();
++    (top + GAP, s.viewport[1] - bottom - FOOT)
++}
++
++/// What the bars cover for a pen that draws below them: x, y, width and height. The foot is the host's.
++pub(crate) fn covered(s: &MobileView) -> [f32; 4] {
++    let [w, h] = s.viewport;
++    let Some(side) = s.side() else { return [0., 0., w, 64.] };
++    if !s.chrome {
++        return [0.; 4];
++    }
++    let [_, right, _, left] = s.view_insets();
++    let (from, to) = side_room(s);
++    let height = (side_buttons(s).len() + 1 + usize::from(s.reading)) as f32 * 48. + 8.;
++    let x = if side == Side::Left { left + GAP } else { w - right - GAP - PILL };
++    [x, from + ((to - from - height) / 2.).max(0.), PILL, height.min(h)]
++}
++
++/// The bars' buttons: in the top bar or the side pill, and in the dock at the foot where the view is too narrow for
 +/// one bar (`wide`). Those there is no room for are left to ⋯.
 +pub(crate) fn placed(s: &MobileView) -> (Vec<&str>, Vec<&str>) {
 +    let [_, right, _, left] = s.view_insets();
 +    let width = s.viewport[0] - left - right;
-+    let wide = width >= 680.;
++    let side = s.side().is_some();
++    let wide = side || width >= 680.;
 +    let own: Vec<&str> = s.bar.as_ref().map_or_else(|| BAR.to_vec(), |b| b.iter().map(String::as_str).collect());
 +    let known = own.into_iter().filter(|id| *id == "undo" || action(s, id).is_some());
 +    let (mut top, mut dock): (Vec<&str>, Vec<&str>) = known.partition(|id| wide || ENDS.contains(id));
 +    // Back, ⋯ and some of the name keep their room, and the scrubber where it shares the bar.
 +    let scrubber = if width >= 720. && s.viewport[1] < 440. { 226. } else { 0. };
-+    top.truncate((((width - 96. - 120. - scrubber) / 48.).floor() as usize).max(3));
++    let (from, to) = side_room(s);
++    // The side pill keeps room for ⋯.
++    let most = if side { (to - from - 56.) / 48. } else { ((width - 96. - 120. - scrubber) / 48.).floor().max(3.) };
++    top.truncate(most.max(0.) as usize);
 +    dock.truncate((((width - 32.).min(528.) - 8.) / 48.).floor() as usize);
 +    (top, dock)
  }
@@ -1913,7 +2146,17 @@ index bb3f897..5177c8e 100644
          let s = self.s;
          let k = self.k;
          let [w, h] = s.viewport;
-@@ -48,23 +84,20 @@ impl<H: Host> Ui<'_, H> {
+@@ -33,7 +138,8 @@ impl<H: Host> Ui<'_, H> {
+             .pr(right)
+             .fill(k.c.bg_base)
+             .center_y()
+-            .child(self.glyph(t::back(), &ic::ARROW_LEFT, MobileView::back).key("mobile-back"))
++            // A host has its own ways back, and Darkline's Home has nothing to offer there.
++            .child(if s.single { el().w(16.) } else { self.glyph(t::back(), &ic::ARROW_LEFT, MobileView::back).key("mobile-back") })
+             .child(text(s.name.clone()).font(k.ty.ui_medium).color(k.c.text_base).shrink().min_w(0.).truncate_middle());
+         if s.dirty() {
+             bar = bar.child(el().w(5.)).child(el().size(7., 7.).radius(3.5).fill(k.c.bg_accent));
+@@ -48,23 +154,64 @@ impl<H: Host> Ui<'_, H> {
          if inline_pages {
              bar = bar.child(self.scrubber(s.layout.len(), (w - left - right - 560.).clamp(136., 210.)).0);
          }
@@ -1944,23 +2187,74 @@ index bb3f897..5177c8e 100644
 -        bar.child(self.glyph(t::find(), &ic::MAGNIFYING_GLASS, |s| s.show(Some(Sheet::Find))).key("mobile-find"))
 -            .child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
 +        bar.child(self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more"))
++    }
++
++    /// The top bar's buttons as a pill beside the page. Unlike the bar it keeps them all while a tool is out,
++    /// so that nothing moves and one tap changes the tool.
++    fn side_pill(&self) -> El {
++        let s = self.s;
++        let k = self.k;
++        let [x, y, w, h] = covered(s);
++        let mut pill = col().key("mobile-side").absolute(x, y).size(w, h).padding(4.).radius(w / 2.).fill(k.c.bg_base).border(1., k.c.border_base);
++        if s.reading {
++            pill = pill.child(self.word("Aa", |s| s.show(Some(Sheet::Read))).w(48.).px(0.));
++        }
++        for id in side_buttons(s) {
++            let Some((name, glyph, act)) = action(s, id) else {
++                // Undo with nothing to undo keeps its place.
++                let idle = icon(&icons::UNDO, 22.).color(k.c.icon_base.alpha(0.3));
++                pill = pill.child(self.button(t::undo(), |_| {}).disabled(true).child(idle));
++                continue;
++            };
++            let mut button = if s.tool.is_some() && s.tool == tool_of(id) {
++                self.button(name, act).w(48.).radius(24.).fill(k.c.bg_accent.alpha(0.14)).child(icon(glyph, 22.).color(k.c.icon_accent))
++            } else {
++                self.glyph(name, glyph, act)
++            };
++            if id == "find" {
++                button = button.key("mobile-find");
++            }
++            pill = pill.child(button);
++        }
++        let mut more = self.glyph(t::mobile_more(), &ic::OUTLINE_DOTS, |s| s.show(Some(Sheet::More))).key("mobile-more");
++        if s.dirty() {
++            more = more.child(el().absolute(35., 8.).size(7., 7.).radius(3.5).fill(k.c.bg_accent));
++        }
++        pill.child(more)
++    }
++
++    /// Beside a side pill there is no bar to hold a form field's Done.
++    pub(super) fn side_done(&self, root: El) -> El {
++        let s = self.s;
++        if s.field.is_none() {
++            return root;
++        }
++        let [top, right, _, _] = s.view_insets();
++        root.child(self.primary(t::done(), MobileView::finish_form_input).key("form-done").pin(None, Some(right + GAP), Some(top + 8.), None))
      }
  
      fn scrubber(&self, n: usize, width: f32) -> (El, f32) {
-@@ -112,7 +145,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -110,9 +257,10 @@ impl<H: Host> Ui<'_, H> {
+         let [w, h] = s.viewport;
+         let [top, right, bottom, left] = s.view_insets();
          let width = w - left - right;
-         let wide = width >= 680.;
-         let inline_pages = width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
+-        let wide = width >= 680.;
+-        let inline_pages = width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
 -        root = root.child(self.top_bar(wide, inline_pages));
-+        root = root.child(self.top_bar(inline_pages));
++        let side = s.side().is_some();
++        let wide = side || width >= 680.;
++        let inline_pages = !side && width >= 720. && h < 440. && !s.reading && s.tool.is_none() && s.selection.is_none();
++        root = root.child(if side { self.side_pill() } else { self.top_bar(inline_pages) });
          let pill = |y: f32, width: f32| {
              row()
                  .absolute(left + (w - left - right - width) / 2., y)
-@@ -131,8 +164,11 @@ impl<H: Host> Ui<'_, H> {
+@@ -130,9 +278,12 @@ impl<H: Host> Ui<'_, H> {
+             && !s.marking()
              && let Some([a, b]) = s.handle_points()
          {
-             let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
+-            let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + 56., (h - 64. - bottom).max(top + 56.));
 -            let mut actions = pill(y, width.min(360.)).key("selection-actions");
++            let y = if a.y > top + 136. { a.y - 76. } else { b.y + 60. }.clamp(top + s.head() + 4., (h - 64. - bottom).max(top + s.head() + 4.));
 +            let mut actions = pill(y, width.min(if s.single { 408. } else { 360. })).key("selection-actions");
              let editable = s.is_editable();
 +            if editable && s.single {
@@ -1969,7 +2263,7 @@ index bb3f897..5177c8e 100644
              if editable {
                  for (name, glyph, tool) in [
                      (t::mobile_highlight(), &icons::HIGHLIGHT, Tool::Highlight),
-@@ -145,7 +181,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -145,7 +296,7 @@ impl<H: Host> Ui<'_, H> {
                  }
              }
              actions = actions.child(self.glyph(t::copy(), &ic::COPY, MobileView::copy).grow(1.));
@@ -1978,7 +2272,7 @@ index bb3f897..5177c8e 100644
                  actions = actions.child(
                      self.button(t::mobile_colour(), |s| s.show(Some(Sheet::Colour)))
                          .w(48.)
-@@ -169,7 +205,7 @@ impl<H: Host> Ui<'_, H> {
+@@ -169,7 +320,7 @@ impl<H: Host> Ui<'_, H> {
                      .child(self.primary(t::done(), MobileView::back)),
              );
          }
@@ -1987,7 +2281,7 @@ index bb3f897..5177c8e 100644
              let mut controls = pill(y, (width - 32.).min(400.)).key("active-tool");
              if matches!(t, Tool::Highlight | Tool::Underline | Tool::Strikeout) {
                  for (mark, glyph) in [(Tool::Highlight, &icons::HIGHLIGHT), (Tool::Underline, &icons::UNDERLINE), (Tool::Strikeout, &icons::STRIKE)] {
-@@ -199,7 +235,10 @@ impl<H: Host> Ui<'_, H> {
+@@ -199,7 +350,10 @@ impl<H: Host> Ui<'_, H> {
          }
          let dock_width = (width - 32.).min(528.);
          let mut dock = pill(y - 4., dock_width).h(60.).radius(30.).key("mobile-dock");
@@ -1999,8 +2293,30 @@ index bb3f897..5177c8e 100644
          let labels = actions.iter().all(|(name, _, _)| {
              rune::text::measure(name, &[], k.ty.small, None).0.ceil() + 4. <= (dock_width - 8.) / actions.len() as f32
          });
+diff --git a/crates/mobile-view/src/ui/reading.rs b/crates/mobile-view/src/ui/reading.rs
+index 9c1ccc1..971497e 100644
+--- a/crates/mobile-view/src/ui/reading.rs
++++ b/crates/mobile-view/src/ui/reading.rs
+@@ -52,7 +52,7 @@ impl<H: Host> Ui<'_, H> {
+             f
+         };
+         let [w, h] = s.viewport;
+-        let toolbar = if s.viewport[1] < 440. { 48. } else { 56. };
++        let toolbar = if s.side().is_some() { 12. } else if s.viewport[1] < 440. { 48. } else { 56. };
+         let tabs = if s.horizontal_tabs() { 48. } else { 0. };
+         let top_pad = s.view_insets()[0] + if s.chrome { toolbar + tabs } else { 12. };
+         let bottom_pad = if s.chrome { 80. + s.view_insets()[2] } else { 24. + s.view_insets()[2] };
+@@ -70,7 +70,7 @@ impl<H: Host> Ui<'_, H> {
+             .child(el().h(top_pad));
+         // A comfortable line: about 36 ems, at most 680 points, centred with 18 points at the sides.
+         let measure = (em * 36.).min(680.).round().max(1.);
+-        let width = (w - s.view_insets()[1] - s.view_insets()[3] - 36.).clamp(1., measure);
++        let width = (w - s.view_insets()[1] - s.view_insets()[3] - 36. - s.beside()).clamp(1., measure);
+         let mut content = col().w(width).max_w(width).shrink().min_w(0.);
+         let mut empty = true;
+         if let Some(ReadingPage { id, page: p, blocks, .. }) = &s.flow
 diff --git a/crates/mobile-view/src/ui/sheets.rs b/crates/mobile-view/src/ui/sheets.rs
-index 57d6d5a..696af84 100644
+index 57d6d5a..3574b33 100644
 --- a/crates/mobile-view/src/ui/sheets.rs
 +++ b/crates/mobile-view/src/ui/sheets.rs
 @@ -15,7 +15,7 @@ static BOOKMARK: Icon = Icon {
@@ -2012,6 +2328,15 @@ index 57d6d5a..696af84 100644
      name: "stamp",
      view: 16.0,
      body: r#"<path d="M6.5 8.5V6.8C6.5 6 5.5 5.5 5.5 4C5.5 2.9 6.6 2 8 2C9.4 2 10.5 2.9 10.5 4C10.5 5.5 9.5 6 9.5 6.8V8.5M2.5 11.5V10C2.5 9.2 3.2 8.5 4 8.5H12C12.8 8.5 13.5 9.2 13.5 10V11.5H2.5ZM3.5 13.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"#,
+@@ -607,7 +607,7 @@ impl<H: Host> Ui<'_, H> {
+             let find_w = (width - 16.).clamp(1., 560.);
+             let find_x = left + (w - left - right - find_w) / 2.;
+             let compact = available < 140.;
+-            let field_y = if available < 240. { top } else { top + if h < 440. { 48. } else { 56. } };
++            let field_y = if available < 240. || s.side().is_some() { top } else { top + if h < 440. { 48. } else { 56. } };
+             let field = row()
+                 .absolute(find_x, field_y + if compact { 0. } else { 4. })
+                 .size(find_w, if compact { available.clamp(1., 56.) } else { 56. })
 @@ -800,6 +800,16 @@ impl<H: Host> Ui<'_, H> {
                          (Tool::Stamp, &STAMP),
                      ] {

@@ -161,6 +161,7 @@ Phones and tablets have a layout of their own, with large buttons, and a reading
 - **All tools** merges, splits, crops, numbers, watermarks, protects and more, with files from the vault or from the device. Measuring, comparing two PDFs, replacing pages, signing with a certificate and looking into fonts and accessibility are only on the desktop.
 - Draw with a pen or a finger. Once a pen has touched the page, fingers only scroll and zoom.
 - In the settings, choose which buttons are shown and in which order. The rest stays under **⋯** and **Add**. (On the desktop, right-click the toolbar and choose _Customize toolbar_.)
+- On a tablet the toolbar can float at the left or right instead, so the page gets the full height: _Settings → Toolbar position on tablets_.
 - _Page quality_ in the settings lets you choose between smoother scrolling and sharper pages.
 
 </details>

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { BUTTONS, buttons } from "../../src/buttons";
+import { BUTTONS, buttons, toolbar } from "../../src/buttons";
 import { PALETTE, penSettings } from "../../src/pen-settings";
 
 test("the first versions' single colour and width are kept", () => {
@@ -26,4 +26,9 @@ test("the toolbar drops what is unknown or there twice, and may be empty", () =>
   expect(buttons([])).toEqual([]);
   expect(buttons("pages,highlight,draw,sign,add,read,undo,find".split(","))).toContain("tools");
   expect(buttons().every((id) => id in BUTTONS)).toBe(true);
+});
+
+test("the toolbar is a bar unless a side was chosen", () => {
+  expect([toolbar("left"), toolbar("right")]).toEqual(["left", "right"]);
+  expect([toolbar(), toolbar("gone"), toolbar("toString")]).toEqual(["bar", "bar", "bar"]);
 });
