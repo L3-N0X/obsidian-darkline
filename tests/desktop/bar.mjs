@@ -71,10 +71,14 @@ const press = async (re) => {
   );
   await zz(700);
 };
-const row = (name, sel) =>
-  ev(
-    `(()=>{const r=[...document.querySelectorAll('.dl-button-row')].find(r=>r.querySelector('.setting-item-name').textContent===${JSON.stringify(name)});r.querySelector(${JSON.stringify(sel)}).click()})()`,
-  );
+/** Clicks in Obsidian's settings, on the page of the buttons. */
+const click = async (find) => {
+  await ev(`(()=>{const d=${P}.tab.containerEl.ownerDocument;(${find}).click()})()`);
+  await zz(300);
+};
+const item = (name) =>
+  `[...d.querySelectorAll('.setting-item')].find(r=>r.querySelector('.setting-item-name')?.textContent===${JSON.stringify(name)})`;
+const hide = (name) => click(`${item(name)}.querySelector('[aria-label="Delete"]')`);
 if (process.argv[3] === "settings") {
   for (const [n, a] of [
     ["phone", [393, 852, true]],
@@ -120,15 +124,19 @@ is("and back", (await top()) === before, String(await top()));
 await ev(`(()=>{app.setting.open();app.setting.openTabById("darkline-pdf")})()`);
 await zz(700);
 await shot("settings");
-await row("Sign", ".checkbox-container");
-await zz(100);
-await row("Pages", ".checkbox-container");
-await zz(100);
-await row("Underline", ".checkbox-container");
-await zz(100);
-await row("Find", ".checkbox-container");
-await zz(100);
-await row("Underline", ".extra-setting-button");
+await click(item("Toolbar on phones and tablets"));
+await zz(400);
+await hide("Sign");
+await hide("Pages");
+await click(
+  `d.querySelector('[aria-label="Add button"]')??[...d.querySelectorAll('.setting-item,button')].findLast(e=>e.textContent.trim()==="Add button")`,
+);
+await click(`[...d.querySelectorAll('.menu-item')].find(e=>e.textContent==="Underline")`);
+await hide("Find");
+// Dragging is Obsidian's: what it calls then.
+await ev(
+  `${P}.tab.settingItems.flatMap(g=>g.items??[]).find(i=>i.type==="page").items.find(i=>i.type==="list").onReorder(6,5)`,
+);
 await zz(200);
 await shot("settings-own");
 await ev(`app.setting.close()`);

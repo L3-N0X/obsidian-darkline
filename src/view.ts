@@ -1,7 +1,8 @@
 import FRAME from "engine:frame";
 import { FileView, Notice, Platform, type TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { hand } from "./darkline";
 import { engine, type Files } from "./engine";
-import { canPark, leave, settled } from "./leaving";
+import { canPark, leave, settled, unsaved } from "./leaving";
 import { goal } from "./links";
 import type DarklinePlugin from "./main";
 import { PenBar } from "./pen-bar";
@@ -19,7 +20,6 @@ import {
 } from "./types";
 
 export const VIEW = "darkline";
-export const KEPT = "reader-app:/:settings:v1"; // Darkline's own settings, as TOML
 const BASE = "https://darkline.invalid/app/"; // never fetched: frame/host.ts answers for it
 
 /** Jobs that leave the PDF as it is. */
@@ -91,13 +91,7 @@ export class DarklineView extends FileView {
     const frame = this.contentEl.createEl("iframe", { cls: "dl-frame" });
     this.frame = frame;
 
-    const { body } = this.contentEl.ownerDocument;
-    const dark = body.hasClass("theme-dark");
-    // Not the vault's own part of it: Darkline reads this very key.
-    window.localStorage.setItem(
-      KEPT,
-      `appearance = "${dark ? "dark" : "light"}"\n${this.plugin.settings.darkline}`,
-    );
+    hand(this.plugin.settings.darkline, this.plugin.around());
     const host = this.connect(file, kit, log);
     this.host = host;
     frame.__dlHost = host;
@@ -202,11 +196,46 @@ export class DarklineView extends FileView {
     return nav?.height ? Math.max(0, Math.round(innerHeight - nav.top)) : 0;
   }
 
+  /**
+   * Starts Darkline anew at the same page, for what it only looks at as it starts. An edit it doesn't save by
+   * itself, as in a signed PDF, would be lost: then it waits until that is saved.
+   */
   async reopen() {
-    const { file } = this;
+    const { file, host } = this;
     if (!file) return;
+    while (host && unsaved(host)) {
+      await new Promise((r) => window.setTimeout(r, 500));
+      if (this.host !== host) return;
+    }
+    const page = this.page();
     void this.leave();
+    if (page !== null) this.goal = { page, id: "" };
     await this.show(file);
+  }
+
+  /** The page that is read: the one in the middle of the touch layout, or what the desktop's toolbar says. */
+  private page(): number | null {
+    const pages = this.host?.place?.();
+    if (!pages) {
+      const buttons = this.frame?.contentDocument?.querySelectorAll("button") ?? [];
+      for (const { textContent } of buttons) {
+        const [, page] = /^(\d+) \/ ~?\d+$/.exec(textContent ?? "") ?? [];
+        if (page) return Number(page) - 1;
+      }
+      return null;
+    }
+    const middle = (this.frame?.clientHeight ?? 0) / 2;
+    let page: number | null = null;
+    for (let i = 1; i < pages.length; i += 5) if (page === null || pages[i + 2] <= middle) page = pages[i];
+    return page;
+  }
+
+  /** Follows Obsidian's colours, if they are others now. */
+  recolour() {
+    const { host } = this;
+    if (!host) return;
+    const now = theme(this.contentEl.ownerDocument.body);
+    if (Object.entries(now).some(([name, colour]) => host.theme[name] !== colour)) void this.reopen();
   }
 
   async onUnloadFile() {
