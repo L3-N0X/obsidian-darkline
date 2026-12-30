@@ -31,10 +31,15 @@ export interface Mark extends Place {
   why: number;
 }
 
+/** What the desktop layout draws besides ink, by Darkline's names; empty is ink. */
+export type Shape = "" | "rect" | "ellipse" | "arrow" | "line";
+
 export interface PenState {
   on: boolean;
   undo: boolean;
   redo: boolean;
+  /** Only from the desktop layout: the touch one has no shapes. */
+  shape?: Shape;
 }
 
 export interface SaveOptions {
@@ -70,6 +75,8 @@ export interface Host {
   /** A press in the frame. True when it closed one of Obsidian's menus and is used up by that. */
   press(): boolean;
   penState(state: PenState): void;
+  /** Darkline's own tool palettes set the pen's colour and width (desktop). */
+  penPick(color: string, width: number): void;
   mark(mark: Mark): void;
 
   // The plugin's own book-keeping. Times are the main window's performance.now().

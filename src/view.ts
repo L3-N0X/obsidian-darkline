@@ -5,7 +5,7 @@ import { goal } from "./links";
 import type DarklinePlugin from "./main";
 import { PenBar } from "./pen-bar";
 import { PIXELS } from "./quality";
-import { type Host, type Mark, type Place, type SaveOptions, Why } from "./types";
+import { type Host, type Mark, type Place, type SaveOptions, type Shape, Why } from "./types";
 
 export const VIEW = "darkline";
 export const KEPT = "reader-app:/:settings:v1"; // Darkline's own settings, as TOML
@@ -128,6 +128,7 @@ export class DarklineView extends FileView {
       saveAs: (options, bytes) => this.writeNew(file, options, bytes),
       press: () => this.pressed(),
       penState: (state) => this.bar?.state(state),
+      penPick: (color, width) => this.bar?.take(color, width),
       mark: (mark) => this.marked(file, host, mark),
     };
     this.goal = null;
@@ -261,7 +262,14 @@ export class DarklineView extends FileView {
     this.bar = new PenBar(
       this.contentEl,
       host.pen,
-      { undo: () => host.penUndo?.(), redo: () => host.penRedo?.(), done: () => host.penDone?.() },
+      {
+        undo: () => host.penUndo?.(),
+        redo: () => host.penRedo?.(),
+        done: () => host.penDone?.(),
+        shape: (shape: Shape) => this.send("tool", { page: 0, id: shape }),
+        // Darkline's shortcuts work while its frame has the focus.
+        back: () => this.frame?.contentWindow?.focus(),
+      },
       () => void this.plugin.save(),
     );
   }
@@ -275,8 +283,11 @@ export class DarklineView extends FileView {
     else this.goal = place;
   }
 
-  /** Asks Darkline for something: `go` to a highlight, `delete` it, or `bar`, the buttons to show. */
-  private send(verb: "go" | "delete" | "bar", place: Place) {
+  /**
+   * Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, or `tool`,
+   * what to draw.
+   */
+  private send(verb: "go" | "delete" | "bar" | "tool", place: Place) {
     if (!this.host) return;
     this.host.asks.push(ask(verb, place));
     if (verb === "delete") this.host.touched = performance.now();

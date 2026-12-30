@@ -1,13 +1,19 @@
 // The pen's menu, in Obsidian's own elements and colours so themes and snippets reach it.
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import { type Color, fromHex, hsvToRgb, maxChroma, okToRgb, parse, rgbToHsv, rgbToOk, toHex } from "./color";
 import { type PenSettings, type Tool, WIDTHS } from "./pen-settings";
-import type { PenState } from "./types";
+import type { PenState, Shape } from "./types";
 
 const TOOLS: [Tool, string, string][] = [
   ["pen", "pencil", "Pen"],
   ["mark", "highlighter", "Highlighter"],
   ["erase", "eraser", "Eraser"],
+];
+const SHAPES: [Shape, string, string][] = [
+  ["rect", "square", "Rectangle"],
+  ["ellipse", "circle", "Ellipse"],
+  ["arrow", "arrow-up-right", "Arrow"],
+  ["line", "slash", "Line"],
 ];
 /** The colour spaces' names, and their fields with the most each can be. */
 const SPACES = { hsv: "HSV", oklch: "OKLCH" };
@@ -44,12 +50,18 @@ interface Actions {
   undo(): void;
   redo(): void;
   done(): void;
+  /** Draws this from now on (desktop); empty for ink. */
+  shape(shape: Shape): void;
+  /** Gives the keyboard back to the PDF. */
+  back(): void;
 }
 
 export class PenBar {
   private bar: HTMLElement;
   private panel: Panel | null = null;
   private can = { undo: false, redo: false };
+  /** What the desktop layout draws; undefined in the touch layout, which has no shapes. */
+  private shape: Shape | undefined;
   private fit: ResizeObserver;
   private undo?: HTMLButtonElement;
   private redo?: HTMLButtonElement;
@@ -67,6 +79,7 @@ export class PenBar {
     // Obsidian opens its side panels on a swipe; not from here.
     for (const t of ["touchstart", "touchmove"])
       this.bar.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    this.keepFocus(this.bar);
     this.fit = new ResizeObserver(() => this.draw());
     this.fit.observe(parent);
     this.hide();
@@ -85,12 +98,33 @@ export class PenBar {
     this.bar.hide();
     this.close();
   }
-  state({ on, undo, redo }: PenState) {
+  state({ on, undo, redo, shape }: PenState) {
     this.can = { undo, redo };
+    if (shape !== this.shape) {
+      this.shape = shape;
+      if (shape) this.pen.tool = "pen"; // shapes have its colour and thickness
+      this.close();
+      this.draw();
+    }
     this.bar.toggle(on);
     if (!on) this.close();
     this.undo?.toggleAttribute("disabled", !undo);
     this.redo?.toggleAttribute("disabled", !redo);
+  }
+
+  /** A colour and a thickness chosen elsewhere. */
+  take(color: string, width: number) {
+    this.close();
+    this.pen.tool = "pen";
+    this.pen.color.pen = color;
+    this.pen.width.pen = Math.min(WIDTHS.pen[1], Math.max(WIDTHS.pen[0], width));
+    this.save();
+  }
+  /** A press here must not take the keyboard from the PDF, except to type. */
+  private keepFocus(el: HTMLElement) {
+    el.addEventListener("mousedown", (e) => {
+      if (!(e.target as HTMLElement).closest("input, label")) e.preventDefault();
+    });
   }
 
   draw() {
@@ -98,13 +132,16 @@ export class PenBar {
     const { bar, pen } = this,
       erase = pen.tool === "erase",
       room = this.parent.clientWidth,
-      wide = room >= 720;
+      shapes = this.shape !== undefined,
+      taken = shapes ? 690 : 520, // by all but the colours
+      wide = room >= taken + 200;
     const key = JSON.stringify([
       pen.tool,
       pen.color,
       pen.width,
       pen.widths,
       pen.palette,
+      this.shape,
       wide,
       Math.floor(room / 48),
       this.panel?.kind,
@@ -140,13 +177,23 @@ export class PenBar {
           pen.tool = id;
           if (this.panel?.kind === "color" && id === "erase") this.close();
           else if (this.panel) this.open(this.panel.kind);
+          if (this.shape) this.actions.shape("");
           this.save();
         },
-        pen.tool === id,
+        pen.tool === id && !this.shape,
       );
+    if (shapes && wide) {
+      const all = group();
+      for (const [id, icon, label] of SHAPES)
+        button(all, icon, label, () => this.actions.shape(id), this.shape === id);
+    } else if (shapes) {
+      const now = SHAPES.find(([id]) => id === this.shape);
+      const b = button(tools, now?.[1] ?? "shapes", now?.[2] ?? "Shapes", () => this.menu(b), !!now);
+      b.setAttr("aria-haspopup", "menu");
+    }
     if (wide && !erase) {
       const colors = group("dl-colors"),
-        most = Math.max(4, Math.floor((room - 520) / 38));
+        most = Math.max(4, Math.floor((room - taken) / 38));
       const now = pen.color[pen.tool as "pen" | "mark"],
         list = pen.palette.slice(0, most);
       list.forEach((c, i) => {
@@ -199,6 +246,22 @@ export class PenBar {
     this.undo.toggleAttribute("disabled", !this.can.undo);
     this.redo.toggleAttribute("disabled", !this.can.redo);
   }
+  /** The shapes, where there is no room for a button each. */
+  private menu(at: HTMLElement) {
+    this.close();
+    const menu = new Menu();
+    for (const [id, icon, label] of SHAPES)
+      menu.addItem((item) =>
+        item
+          .setTitle(label)
+          .setIcon(icon)
+          .setChecked(this.shape === id)
+          .onClick(() => this.actions.shape(id)),
+      );
+    menu.onHide(() => this.actions.back());
+    const r = at.getBoundingClientRect();
+    menu.showAtPosition({ x: r.left, y: r.top - 8 }, this.doc);
+  }
   private swatch(parent: HTMLElement, color: string | null, on: boolean) {
     const b = parent.createEl("button", {
       cls: "dl-swatch",
@@ -248,7 +311,9 @@ export class PenBar {
   }
   close() {
     if (!this.panel) return;
+    const typed = this.panel.el.contains(this.doc.activeElement);
     this.panel.el.remove();
+    if (typed) this.actions.back();
     this.doc.removeEventListener("pointerdown", this.panel.away, true);
     this.panel = null;
     this.draw();
@@ -261,6 +326,7 @@ export class PenBar {
     const el = this.parent.createDiv({ cls: `dl-panel dl-panel-${kind}`, attr: { role: "dialog" } });
     for (const t of ["touchstart", "touchmove"])
       el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    this.keepFocus(el);
     const away = (e: PointerEvent) => {
       if (!el.contains(e.target as Node) && !this.bar.contains(e.target as Node)) this.close();
     };
