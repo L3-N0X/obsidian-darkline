@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/L3-N0X/obsidian-darkline/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/download-latest%20release-a27ded?style=for-the-badge&labelColor=16121f&logo=github&logoColor=white"></a>
-  <img alt="Obsidian 1.8 or newer" src="https://img.shields.io/badge/obsidian-1.8%2B-a27ded?style=for-the-badge&labelColor=16121f&logo=obsidian&logoColor=white">
+  <img alt="Obsidian 1.13 or newer" src="https://img.shields.io/badge/obsidian-1.13%2B-a27ded?style=for-the-badge&labelColor=16121f&logo=obsidian&logoColor=white">
   <img alt="Desktop and mobile" src="https://img.shields.io/badge/runs%20on-desktop%20%C2%B7%20mobile-a27ded?style=for-the-badge&labelColor=16121f">
   <a href="https://github.com/anomalyco/darkline"><img alt="Powered by Darkline, written in Rust" src="https://img.shields.io/badge/engine-darkline%20%C2%B7%20rust-a27ded?style=for-the-badge&labelColor=16121f&logo=rust&logoColor=white"></a>
 </p>
@@ -161,9 +161,26 @@ Phones and tablets have a layout of their own, with large buttons, and a reading
 - Marking up, writing, shapes, editing text, redacting, signing, arranging pages, exporting and text recognition are all there.
 - **All tools** merges, splits, crops, numbers, watermarks, protects and more, with files from the vault or from the device. Measuring, comparing two PDFs, replacing pages, signing with a certificate and looking into fonts and accessibility are only on the desktop.
 - Draw with a pen or a finger. Once a pen has touched the page, fingers only scroll and zoom.
-- In the settings, choose which buttons are shown and in which order. The rest stays under **⋯** and **Add**. (On the desktop, right-click the toolbar and choose _Customize toolbar_.)
+- Under _Settings → Darkline PDF → Toolbar on phones and tablets_, choose which buttons are shown and drag them into order. The rest stays under **⋯** and **Add**. (On the desktop, right-click the toolbar and choose _Customize toolbar_.)
 - On a tablet the toolbar can float at the left or right instead, so the page gets the full height: _Settings → Toolbar position on tablets_.
 - _Page quality_ in the settings lets you choose between smoother scrolling and sharper pages.
+
+</details>
+
+### Feel at home in Obsidian
+
+Everything is under _Settings → Darkline PDF_, and Obsidian's settings search finds it.
+
+<details>
+<summary><b>What follows Obsidian, and what you can set</b></summary>
+
+<br>
+
+- **Light and dark**: the editor follows Obsidian's theme. With _Page colours → Dark when Obsidian is dark_ the pages do, too. Sepia, sage and colours of your own are there as well, and none of them changes the PDF.
+- **Language**: the editor speaks Obsidian's language where it has it (English and German), unless you choose one inside it.
+- **Either viewer**: a PDF's menu and the commands _Open in Obsidian's PDF viewer_ and _Open in Darkline_ switch between the two. To have clicks open Obsidian's viewer, turn off _Open PDFs in Darkline_.
+- **Text recognition** of scans starts by itself. Turn that off to start it only when you want it.
+- **In the vault**: all settings are kept in the plugin's folder. When they arrive from another device, they apply at once.
 
 </details>
 
@@ -215,7 +232,7 @@ With **Obsidian Sync**, the Standard plan syncs files up to 5 MB, so install the
 
 <br>
 
-This plugin takes over opening `.pdf` files. Plugins that extend Obsidian's own PDF viewer, such as PDF++, have no effect on them while it is on.
+This plugin takes over opening `.pdf` files. Plugins that extend Obsidian's own PDF viewer, such as PDF++, work in that viewer only: open a PDF there from its menu, or turn off _Open PDFs in Darkline_ in the settings.
 
 </details>
 
@@ -263,8 +280,9 @@ Where things are:
 
 - `src/`: the plugin. `main.ts` starts it, `view.ts` is an open PDF, `leaving.ts` lets a closed one save its last
   edit, `types.ts` says what it shares with the PDF's frame. `pen-bar.ts` and `color.ts` are the pen menu,
-  `links.ts` highlights and notes, `buttons.ts` the toolbar settings. `src/frame/` runs inside the frame: `host.ts`
-  stands in for the network and the file system, `pen.ts` draws ink as it is written.
+  `links.ts` highlights and notes, `buttons.ts` the toolbar's buttons, `settings.ts` the page in Obsidian's
+  settings, `darkline.ts` Darkline's own settings, `viewer.ts` which viewer opens a PDF. `src/frame/` runs inside
+  the frame: `host.ts` stands in for the network and the file system, `pen.ts` draws ink as it is written.
 - `web-static/`: the files of Darkline's web release that need no build.
 - `patches/`: our changes to Darkline and to its UI framework Rune, at the versions in `scripts/versions.sh`. Their
   clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.

@@ -119,7 +119,7 @@ async function test(names) {
   const runs = (names.length ? names : all).flatMap((name) => {
     if (!all.includes(name)) throw new Error(`no test ${name}; there are ${all.join(", ")}`);
     // These behave differently in the touch layout and on the desktop.
-    return ["links", "open"].includes(name)
+    return ["links", "open", "settings"].includes(name)
       ? [
           [name, "mobile"],
           [name, "desktop"],

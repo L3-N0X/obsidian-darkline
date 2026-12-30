@@ -41,7 +41,7 @@ export function leave(file: TFile, host: Host, frame: HTMLIFrameElement, gone: (
   return done;
 }
 
-const unsaved = (host: Host) => !!host.unsaved?.() || !!host.dirty?.();
+export const unsaved = (host: Host) => !!host.unsaved?.() || !!host.dirty?.();
 
 async function finish(host: Host, frame: HTMLIFrameElement): Promise<void> {
   const end = performance.now() + LONGEST;

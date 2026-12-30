@@ -5,10 +5,12 @@ export type Toolbar = "bar" | "left" | "right";
 
 /** Everything the plugin keeps in its data.json. */
 export interface DarklineSettings {
+  /** Whether a click on a PDF opens it in Darkline. */
+  open: boolean;
   quality: string;
   /** What is added to a note for a highlight; empty is links.ts's QUOTE. */
   quote: string;
-  /** Darkline's own settings, as TOML. */
+  /** Darkline's own settings, as TOML; darkline.ts reads and changes them. */
   darkline: string;
   /** The touch layout's buttons, in order. */
   buttons: string[];
