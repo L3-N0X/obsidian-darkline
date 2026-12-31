@@ -262,6 +262,8 @@ just dev      # opens the test vault and rebuilds at every change
 `just` lists everything else. The test vault is `dev-vault/`, in an Obsidian of its own: its settings, plugins and
 windows are apart from the ones you use. The plugin in it is linked to `dist/`, so a saved change is there a moment
 later. The first `just dev` builds the engine, which takes a few minutes; after that only changes to the engine do.
+When a pull brings new patches, `just dev` and `just engine` apply them to `darkline/` and `rune/` and build again. They
+stop if you have changes there that were made on older patches.
 
 | To…                                                           |                                                    |
 | ------------------------------------------------------------- | -------------------------------------------------- |

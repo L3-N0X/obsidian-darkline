@@ -14,7 +14,7 @@ setup:
     scripts/setup.sh
     git config core.hooksPath .githooks
 
-# Open the test vault and rebuild at every change; the plugin reloads itself
+# Open the test vault and rebuild at every change; the plugin reloads itself. Builds the engine if it is outdated
 [group('start')]
 dev: _engine
     pnpm run build --dev
@@ -38,8 +38,8 @@ build:
 
 # Write the changes in darkline/ and rune/ to patches/
 [group('build')]
-patches:
-    scripts/patches.sh
+patches *force:
+    scripts/patches.sh {{ force }}
 
 # Remove what was built, but not the engine or its slow caches
 [group('build')]
@@ -88,4 +88,4 @@ release version: check
     node scripts/release.mjs {{ version }}
 
 _engine:
-    @[ -f build/engine-fast/app_bg.wasm ] || [ -f build/engine-tiny/app_bg.wasm ] || scripts/engine.sh fast
+    @scripts/engine.sh --if-needed
