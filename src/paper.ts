@@ -148,10 +148,16 @@ export function pdf(paper: Paper): ArrayBuffer {
   const at = objects.map((object, i) => {
     const start = out.length;
     out += `${i + 1} 0 obj\n${object}\nendobj\n`;
-    return `${String(start).padStart(10, "0")} 00000 n \n`;
+    return start;
   });
-  const size = objects.length + 1;
-  out += `xref\n0 ${size}\n0000000000 65535 f \n${at.join("")}trailer\n<</Size ${size}/Root 1 0 R>>\nstartxref\n${out.length}\n%%EOF\n`;
+  // The table of objects as a stream: Darkline packs what is written later only into files that have it so, and
+  // handwriting takes twice the space otherwise. Each row is a kind, a place and a generation, in hex.
+  const row = (kind: number, place: number, generation: number) =>
+    [kind, place, generation].map((v, i) => v.toString(16).padStart([2, 8, 4][i], "0")).join("");
+  const [table, size] = [out.length, objects.length + 2];
+  const rows = [row(0, 0, 0xffff), ...[...at, table].map((place) => row(1, place, 0))].join("\n") + ">";
+  out += `${size - 1} 0 obj\n<</Type/XRef/Size ${size}/W[1 4 2]/Root 1 0 R/Filter/ASCIIHexDecode/Length ${rows.length}>>\n`;
+  out += `stream\n${rows}\nendstream\nendobj\nstartxref\n${table}\n%%EOF\n`;
   return new TextEncoder().encode(out).buffer;
 }
 

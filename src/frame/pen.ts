@@ -5,9 +5,8 @@ import { fromHex } from "../color";
 import type { Shape } from "../pen-settings";
 import type { PenState } from "../types";
 import { fake } from "./host";
+import { type Point, thin } from "./line";
 
-/** x and y in the page's points, and how much of its width the line has there. */
-type Point = [x: number, y: number, width: number];
 interface Page {
   x: number;
   y: number;
@@ -246,12 +245,11 @@ function flush() {
   if (!pending.length) return;
   for (const s of pending)
     if (s.shape) op(SHAPE[s.shape], s, [s.pts[0], s.pts[s.pts.length - 1]]);
-    else
-      op(
-        Op.ink,
-        s,
-        flat(s).map((p) => [p[0], p[1], s.even || s.steady ? 1 : Math.min(0.999, p[2])]),
-      );
+    else {
+      // Below 1 all along says that the pen felt pressure.
+      const line = flat(s).map((p): Point => [p[0], p[1], s.even || s.steady ? 1 : Math.min(0.99, p[2])]);
+      op(Op.ink, s, thin(line, s.width, s.z));
+    }
   sent.push(...pending);
   pending = [];
   undone = [];

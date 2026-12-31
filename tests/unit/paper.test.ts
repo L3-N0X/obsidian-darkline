@@ -53,9 +53,9 @@ test("the PDF's table says where its objects are", () => {
   for (const p of every) {
     const text = new TextDecoder().decode(pdf(p));
     const table = Number(/startxref\n(\d+)/.exec(text)![1]);
-    expect(text.slice(table, table + 4)).toBe("xref");
-    const places = [...text.slice(table).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
-    expect(places).toHaveLength(4);
+    expect(text.slice(table, table + 8)).toBe("5 0 obj\n");
+    const places = [...text.slice(table).matchAll(/^01(\w{8})0000/gm)].map((m) => Number.parseInt(m[1], 16));
+    expect(places).toHaveLength(5);
     for (const [i, at] of places.entries()) expect(text.slice(at, at + 8)).toBe(`${i + 1} 0 obj\n`);
     const [, length, content] = /\/Length (\d+)>>\nstream\n([\s\S]*?)\nendstream/.exec(text)!;
     expect(content).toHaveLength(Number(length));
