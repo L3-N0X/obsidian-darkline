@@ -56,7 +56,7 @@ jobs:
           fetch-depth: 0
       - name: Apply them to Darkline and Rune
         run: |
-          if git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- patches scripts/setup.sh scripts/versions.sh; then
+          if git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- patches scripts/setup.sh scripts/clones.sh scripts/patches.sh scripts/versions.sh; then
             echo "not changed"
           else
             scripts/setup.sh --clones

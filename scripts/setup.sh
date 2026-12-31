@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Gets all that building the engine needs: Darkline and Rune with patches/ applied, the Rust target and
-# wasm-bindgen. What is there already is left alone. `--clones` stops after the first part.
+# wasm-bindgen. What is there already is only brought up to date. `--clones` stops after the first part.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. scripts/versions.sh
+. scripts/clones.sh
 
 clone() { # folder, revision to fetch, patch
-  [ -d "$1" ] && { echo "$1/ is there already"; return; }
+  [ ! -d "$1" ] || return 0
   # Finished under another name first, so a stop halfway leaves nothing that looks ready.
   rm -rf "$1.part"
   git init -q "$1.part"
@@ -21,17 +21,7 @@ clone rune "$RUNE_REV" &
 rune=$!
 clone darkline "refs/tags/$DARKLINE_TAG:refs/tags/$DARKLINE_TAG"
 wait $rune
-if ! grep -q 'patch."https://github.com/anomalyco/rune"' darkline/.cargo/config.toml; then
-  { # Darkline builds with the Rune beside it.
-    printf '\n[patch."https://github.com/anomalyco/rune"]\n'
-    for toml in rune/crates/*/Cargo.toml rune/themes/*/Cargo.toml; do
-      name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$toml" | head -1)
-      if grep -q "name = \"$name\"" darkline/Cargo.lock; then
-        echo "$name = { path = \"../$(dirname "$toml")\" }"
-      fi
-    done
-  } >> darkline/.cargo/config.toml
-fi
+update_clones
 [ "${1:-}" != --clones ] || exit 0
 
 rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown
