@@ -137,6 +137,26 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Versions with the same engine share one file, so main.js has to be made around exactly that one.
+      - name: Look whether the engine is out already
+        id: pack
+        if: steps.release.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=$(basename dist/engine-*.br)
+          tag=${file%.br}
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            echo "new=$tag" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh release download "$tag" --pattern "$file" --dir build/published
+          if ! cmp "build/published/$file" "dist/$file"; then
+            rm -rf build/engine-tiny
+            pnpm run build
+            cmp "build/published/$file" "dist/$file"
+          fi
+
       # Signed by GitHub: these files come from this commit. Obsidian's directory recommends it.
       - uses: actions/attest@v4
         if: steps.release.outputs.version
@@ -147,13 +167,25 @@ jobs:
             dist/styles.css
             dist/engine-*.br
 
+      # In a release of its own: Obsidian wants only its three files in the plugin's. First, as its review builds the
+      # plugin around this file as soon as there is a new version.
+      - name: Release the engine
+        if: steps.pack.outputs.new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          tag: ${{ steps.pack.outputs.new }}
+        run: |
+          gh release create "$tag" "dist/$tag.br" --target "$GITHUB_SHA" --title "$tag" --prerelease --latest=false \
+            --notes "Darkline as the plugin contains it, for building the plugin without Rust. Not needed to install it."
+
       - name: Release
         if: steps.release.outputs.version
         env:
           GH_TOKEN: ${{ github.token }}
           version: ${{ steps.release.outputs.version }}
         run: |
-          # Obsidian looks for a tag that is the bare version, with the first three files. With the last one,
-          # `pnpm run build` makes the same main.js without Rust.
-          gh release create "$version" dist/main.js dist/manifest.json dist/styles.css dist/engine-*.br \
-            --target "$GITHUB_SHA" --title "$version" --generate-notes
+          # The notes begin at the plugin's last version, not at an engine.
+          last=$(gh release view --json tagName --jq .tagName)
+          # Obsidian looks for a tag that is the bare version, with these files.
+          gh release create "$version" dist/main.js dist/manifest.json dist/styles.css \
+            --target "$GITHUB_SHA" --title "$version" --generate-notes --notes-start-tag "$last"
