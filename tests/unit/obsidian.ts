@@ -7,4 +7,5 @@ export class Menu {}
 export class Notice {}
 export class Setting {}
 export class TFile {}
+export class TFolder {}
 export const setIcon = () => {};
