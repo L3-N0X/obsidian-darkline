@@ -239,6 +239,29 @@ Not to open, read or edit PDFs, and it sends no usage data. Signing and checking
 
 - **Text recognition** downloads its models from Darkline's server, `anoma.ly`, the first time it is used. It then runs on your device. As it starts by itself on scans, you can turn that off in the settings.
 - **Links in a PDF** open in your browser when you click them.
+- **Forms with a send button** can send what you filled in to the address in the PDF. The desktop layout shows you the
+  address and the fields, and asks first.
+
+</details>
+
+<details>
+<summary><b>What does it use in Obsidian, and why?</b></summary>
+
+<br>
+
+Obsidian's directory lists what a plugin has access to. This is what it is for:
+
+- **The list of files in your vault** is there to choose from: the notes a quote can go to, the PDFs and pictures for
+  tools that take a second file, and the PDFs in the folder of your own paper. The plugin opens only the one you choose.
+- **The clipboard** is written to when you copy: a link to a highlight, or text and pictures in the editor. It is read
+  only when you paste.
+- **WebAssembly** is the editor itself: Darkline, its text recognition and its signing are written in Rust and compiled
+  to three WASM files inside `main.js`; a small fourth one, brotli-dec-wasm, unpacks them. This repository's CI builds
+  the three from the versions in `scripts/versions.sh` with the changes in `patches/`. Each release is signed as built
+  there, and [can be made again](#development) byte for byte.
+- **Web addresses in these files** are mostly names of file formats (`schemas.openxmlformats.org`, `ns.adobe.com`,
+  `w3.org`), licences of fonts, and Darkline's own pages, which only open when you click them. The one that is
+  contacted is `anoma.ly`, for text recognition as above. There are no time stamp servers for signing.
 
 </details>
 
@@ -272,6 +295,8 @@ Linux, and Android on a tablet with a pen and on a phone. It should also run on 
 </details>
 
 ## Development
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug or send a change.
 
 <details>
 <summary><b>Set up, build and test</b></summary>
