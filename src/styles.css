@@ -346,7 +346,7 @@
 
 /* Narrow panes: the same menu, spread over the width. */
 .dl-pen:not(.is-wide) {
-  width: min(400px, calc(100% - 16px));
+  width: min(420px, calc(100% - 16px));
   justify-content: space-between;
 }
 .dl-pen:not(.is-wide) .dl-group + .dl-group {
@@ -440,4 +440,23 @@
 .dl-wrong {
   color: var(--text-error);
   min-height: 1.4em;
+}
+
+.dl-sheet {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 16px;
+}
+.dl-sheet svg {
+  width: auto;
+  height: min(240px, 30vh);
+  max-width: 100%;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px var(--background-modifier-border),
+    var(--shadow-s);
+}
+.dl-new input[aria-invalid="true"] {
+  border-color: var(--text-error);
 }

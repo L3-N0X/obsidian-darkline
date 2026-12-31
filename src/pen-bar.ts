@@ -51,6 +51,8 @@ interface Actions {
   undo(): void;
   redo(): void;
   done(): void;
+  /** Adds a page like the one that is written on. */
+  page(): void;
   /** Gives the keyboard back to the PDF. */
   back(): void;
 }
@@ -64,6 +66,8 @@ export class PenBar {
   private redo?: HTMLButtonElement;
   /** What is drawn now. */
   private key = "";
+  /** When it last came up. */
+  private shown = 0;
   /** The shapes are to be offered as soon as the menu is there. */
   private offer = false;
 
@@ -78,6 +82,14 @@ export class PenBar {
     // Obsidian opens its side panels on a swipe; not from here.
     for (const t of ["touchstart", "touchmove"])
       this.bar.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    // On a phone it comes up under the finger that tapped Draw, whose click would then press a button here.
+    this.bar.addEventListener(
+      "click",
+      (e) => {
+        if (performance.now() - this.shown < 350) e.stopPropagation();
+      },
+      { capture: true },
+    );
     this.keepFocus(this.bar);
     this.fit = new ResizeObserver(() => this.draw());
     this.fit.observe(parent);
@@ -99,6 +111,7 @@ export class PenBar {
   }
   state({ on, undo, redo }: PenState) {
     this.can = { undo, redo };
+    if (on && !this.bar.isShown()) this.shown = performance.now();
     this.bar.toggle(on);
     if (!on) this.close();
     this.undo?.toggleAttribute("disabled", !undo);
@@ -155,8 +168,8 @@ export class PenBar {
     this.key = key;
     bar.empty();
     bar.toggleClass("is-wide", wide);
-    // On a narrow phone nine buttons share the width.
-    bar.setCssProps({ "--dl-b": `${wide ? 40 : Math.min(40, Math.floor((room - 28) / 9))}px` });
+    // On a narrow phone ten buttons share the width.
+    bar.setCssProps({ "--dl-b": `${wide ? 40 : Math.min(40, Math.floor((room - 28) / 10))}px` });
     const button = (
       parent: HTMLElement,
       icon: string | null,
@@ -195,7 +208,7 @@ export class PenBar {
       );
     if (wide && !erase) {
       const colors = group("dl-colors"),
-        most = Math.max(4, Math.floor((room - 520) / 38));
+        most = Math.max(4, Math.floor((room - 560) / 38));
       const now = pen.color[this.ink],
         list = pen.palette.slice(0, most);
       list.forEach((c, i) => {
@@ -241,6 +254,10 @@ export class PenBar {
     const end = group();
     this.undo = button(end, "undo-2", "Undo", () => this.actions.undo());
     this.redo = button(end, "redo-2", "Redo", () => this.actions.redo());
+    button(end, "file-plus", "New page like this one", () => {
+      this.close();
+      this.actions.page();
+    });
     button(end, "check", "Done", () => {
       this.close();
       this.actions.done();

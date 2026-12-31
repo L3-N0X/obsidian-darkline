@@ -1,3 +1,4 @@
+import type { Paper } from "./paper";
 import type { PenSettings, Shape } from "./pen-settings";
 
 /** Across the top, or a pill floating at a side of the page. */
@@ -17,6 +18,11 @@ export interface DarklineSettings {
   /** Where tablets have them; phones always have bars. */
   toolbar: Toolbar;
   pen: PenSettings;
+  /** The folder with PDFs to start a new one from; empty is none. */
+  templates: string;
+  /** What the last new note was made of: one of those, or else this paper. */
+  template: string;
+  paper: Paper;
 }
 
 /** A place in a PDF. Pages count from 0. */

@@ -114,6 +114,12 @@ export class DarklineSettingTab extends PluginSettingTab {
         heading: "Notes and pen",
         items: [
           {
+            name: "Your own paper",
+            desc: "A folder with PDFs to choose from for a new handwritten note: planners, forms, sheet music. Each note is a copy.",
+            aliases: ["template", "handwritten", "notebook"],
+            control: { type: "folder", key: "templates", placeholder: "Templates/Paper" },
+          },
+          {
             name: "Quotes in notes",
             desc: "What is added to a note for a highlight. Use {{text}}, {{link}}, {{page}}, {{file}} and {{color}}.",
             aliases: ["template", "highlight"],

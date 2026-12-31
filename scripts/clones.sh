@@ -30,6 +30,12 @@ changes() { # folder, revision, tree
     --diff-algorithm=histogram --unified=3 "$2" "$3" -- . ${out[@]+"${out[@]}"}
 }
 
+# Compares two patches. Git writes a file's hash as short as it can, which differs from clone to clone.
+same_patch() { # file, file
+  local short='s/^index ([0-9a-f]{7})[0-9a-f]*\.\.([0-9a-f]{7})[0-9a-f]*/index \1..\2/'
+  cmp -s <(sed -E "$short" "$1") <(sed -E "$short" "$2")
+}
+
 # Names a patch together with the revision it is for.
 name_of() { { echo "$1"; cat; } | git hash-object --stdin; } # revision, patch on stdin
 wanted() { name_of "$(revision "$1")" < "patches/$1.patch"; } # folder
@@ -48,7 +54,7 @@ compare() { # folder
   rev=$(revision "$folder") moved=
   tree=$(snapshot "$folder")
   if git -C "$folder" cat-file -e "$rev^{commit}" 2>/dev/null &&
-    changes "$folder" "$rev" "$tree" | cmp -s - "patches/$folder.patch"; then
+    same_patch <(changes "$folder" "$rev" "$tree") "patches/$folder.patch"; then
     state=same
     return
   fi
@@ -65,7 +71,7 @@ compare() { # folder
       revision "$folder"
     )
     git -C "$folder" cat-file -e "$old_rev^{commit}" 2>/dev/null || continue
-    if changes "$folder" "$old_rev" "$tree" | cmp -s - <(git show "$commit:patches/$folder.patch" 2>/dev/null); then
+    if same_patch <(changes "$folder" "$old_rev" "$tree") <(git show "$commit:patches/$folder.patch" 2>/dev/null); then
       [ "$old_rev" = "$rev" ] || moved=1
       return
     fi

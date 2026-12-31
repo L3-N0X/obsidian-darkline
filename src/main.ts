@@ -3,10 +3,12 @@ import { buttons, toolbar } from "./buttons";
 import { type Around, hand, take } from "./darkline";
 import { reloadOnBuild } from "./dev-reload";
 import { Links } from "./links";
+import { offerNotes } from "./new-note";
+import { paper } from "./paper";
 import { penSettings } from "./pen-settings";
 import { DarklineSettingTab } from "./settings";
 import type { DarklineSettings } from "./types";
-import { DarklineView, VIEW } from "./view";
+import { DarklineView, offerPage, VIEW } from "./view";
 import { offerViewers, openWith } from "./viewer";
 
 export default class DarklinePlugin extends Plugin {
@@ -32,6 +34,8 @@ export default class DarklinePlugin extends Plugin {
     this.registerView(VIEW, (leaf) => new DarklineView(leaf, this));
     this.openPdfs();
     offerViewers(this);
+    offerNotes(this);
+    offerPage(this);
     // Light, dark, another theme or accent colour. Obsidian says so for many a change that is none.
     const recolour = debounce(() => {
       for (const v of this.views()) v.recolour();
@@ -67,10 +71,13 @@ export default class DarklinePlugin extends Plugin {
       quality: "auto",
       quote: "",
       darkline: "",
+      templates: "",
+      template: "",
       ...saved,
       buttons: buttons(saved.buttons),
       toolbar: toolbar(saved.toolbar),
       pen: penSettings(saved.pen),
+      paper: paper(saved.paper),
     };
   }
 

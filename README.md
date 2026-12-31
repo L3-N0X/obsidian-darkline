@@ -123,6 +123,22 @@ A PDF often contains only the letters it uses. If you type one that is missing, 
 
 </details>
 
+### Start with an empty page
+
+You don't need a PDF to write one. **New handwritten note** makes it, on the paper you choose.
+
+<details>
+<summary><b>Paper, pages and your own templates</b></summary>
+
+<br>
+
+- Find it in the ribbon on the left, in the command palette and in a folder's menu.
+- Choose blank paper, squares, dots, lines, a coordinate system or music staves, with the spacing and size you like. Your last choice is remembered.
+- **New page like this one** adds a page of the same paper after the one you are on, without what you wrote there. It is in the pen menu, above the PDF, in the command palette and under **All tools** on phones and tablets. It works in every PDF you can edit.
+- For paper of your own, such as planners, daily pages, forms or sheet music, put PDFs into a folder and choose it under _Settings → Darkline PDF → Your own paper_. Each note starts as a copy, and the template stays as it is.
+
+</details>
+
 ### Use a full PDF toolbox
 
 On the desktop, **⋯ → All tools** has more than 40 of them. Phones and tablets have their own **All tools** with the ones you need most.
@@ -283,8 +299,9 @@ Where things are:
 - `src/`: the plugin. `main.ts` starts it, `view.ts` is an open PDF, `leaving.ts` lets a closed one save its last
   edit, `types.ts` says what it shares with the PDF's frame. `pen-bar.ts` and `color.ts` are the pen menu,
   `links.ts` highlights and notes, `buttons.ts` the toolbar's buttons, `settings.ts` the page in Obsidian's
-  settings, `darkline.ts` Darkline's own settings, `viewer.ts` which viewer opens a PDF. `src/frame/` runs inside
-  the frame: `host.ts` stands in for the network and the file system, `pen.ts` draws ink as it is written.
+  settings, `paper.ts` draws ruled paper and `new-note.ts` asks which, `darkline.ts` Darkline's own settings, `viewer.ts`
+  which viewer opens a PDF. `src/frame/` runs inside the frame: `host.ts` stands in for the network and the file
+  system, `pen.ts` draws ink as it is written.
 - `web-static/`: the files of Darkline's web release that need no build.
 - `patches/`: our changes to Darkline and to its UI framework Rune, at the versions in `scripts/versions.sh`. Their
   clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.
