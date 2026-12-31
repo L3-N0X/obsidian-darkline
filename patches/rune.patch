@@ -1,8 +1,8 @@
 diff --git a/crates/rune-render-core/src/pipelines.rs b/crates/rune-render-core/src/pipelines.rs
-index 097d418b..d4546e4a 100644
+index d42a956f..8b56e825 100644
 --- a/crates/rune-render-core/src/pipelines.rs
 +++ b/crates/rune-render-core/src/pipelines.rs
-@@ -291,7 +291,10 @@ impl Renderer {
+@@ -303,7 +303,10 @@ impl Renderer {
          }
          let adapter_info = device.adapter_info();
          let is_software_adapter = crate::upload::is_software_device_type(adapter_info.device_type);

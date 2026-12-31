@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -93,6 +94,16 @@ async function ready(port) {
   throw new Error(`the plugin did not start; see the console at http://127.0.0.1:${port}`);
 }
 
+/** A port of its own for each test: other worktrees may be testing, too. */
+const freePort = () =>
+  new Promise((yes, no) => {
+    const server = net.createServer().on("error", no);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => yes(port));
+    });
+  });
+
 const answers = (port) => evaluate(port, "1").then(Boolean, () => false);
 
 const HIDDEN = [
@@ -129,8 +140,8 @@ async function test(names) {
   const shots = `${root}/build/shots`;
   fs.mkdirSync(shots, { recursive: true });
   const results = await Promise.all(
-    runs.map(async ([name, kind], i) => {
-      const port = 9377 + i;
+    runs.map(async ([name, kind]) => {
+      const port = await freePort();
       const home = `${root}/build/obsidian/test-${kind ? `${name}-${kind}` : name}`;
       fs.rmSync(home, { recursive: true, force: true });
       await prepare(`${home}/vault`, `${home}/profile`);

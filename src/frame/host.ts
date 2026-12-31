@@ -117,10 +117,9 @@ H.dirty = () => {
   return leave.defaultPrevented;
 };
 if (H.bottom) {
-  const s = document.createElement("style");
-  s.id = "__inset";
-  s.textContent = `body > div[style*="safe-area"]{padding-bottom:${H.bottom}px !important}`;
-  document.head.append(s);
+  const s = new CSSStyleSheet();
+  s.replaceSync(`body > div[style*="safe-area"]{padding-bottom:${H.bottom}px !important}`);
+  document.adoptedStyleSheets.push(s);
 }
 // Palm rejection: the UI framework drops a pen stroke when any finger lands, so fingers are held
 // back while the pen is down and just after. A palm already resting is cancelled as the pen lands.

@@ -71,6 +71,8 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write # for the release
+      id-token: write # and for the proof that it was built here
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -103,7 +105,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: build/packs
-          key: pack-${{ steps.engine.outputs.cache-primary-key }}-${{ hashFiles('web-static/**', 'scripts/build.mjs', 'pnpm-lock.yaml') }}
+          key: pack-${{ steps.engine.outputs.cache-primary-key }}-${{ hashFiles('scripts/build.mjs', 'pnpm-lock.yaml') }}
       - run: pnpm run build
 
       - uses: actions/upload-artifact@v7
@@ -115,7 +117,8 @@ jobs:
             dist/styles.css
           retention-days: 14
 
-      - name: Release, if the version is new
+      - name: Look whether the version is new
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -130,6 +133,25 @@ jobs:
             echo "main has moved on; its next run releases $version"
             exit 0
           fi
-          # Obsidian looks for a tag that is the bare version, with these three files.
-          gh release create "$version" dist/main.js dist/manifest.json dist/styles.css \
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Signed by GitHub: these files come from this commit. Obsidian's directory recommends it.
+      - uses: actions/attest@v4
+        if: steps.release.outputs.version
+        with:
+          subject-path: |
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
+            dist/engine-*.br
+
+      - name: Release
+        if: steps.release.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          version: ${{ steps.release.outputs.version }}
+        run: |
+          # Obsidian looks for a tag that is the bare version, with the first three files. With the last one,
+          # `pnpm run build` makes the same main.js without Rust.
+          gh release create "$version" dist/main.js dist/manifest.json dist/styles.css dist/engine-*.br \
             --target "$GITHUB_SHA" --title "$version" --generate-notes

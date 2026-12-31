@@ -4,6 +4,9 @@
 //     --dev      readable, the engine as a file beside main.js; made in a moment
 //     --watch    and again at every change; the plugin reloads itself
 //     --check    only bundles the code, without an engine and without writing anything
+//
+// Without an engine built here, a release build takes the one CI published with the same version, if it was made
+// from the same patches. So the released main.js can be made again without Rust, as Obsidian's directory does.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,25 +22,68 @@ const dist = `${root}/dist`;
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
 
 /** The engine asked for, or whichever was built last. */
-function engineFolder() {
+function builtEngine() {
   const [asked] = args.filter((a) => !a.startsWith("--"));
   const built = (asked ? [asked] : dev ? ["fast", "tiny"] : ["tiny"])
     .map((mode) => `${root}/build/engine-${mode}`)
     .filter((folder) => fs.existsSync(`${folder}/app_bg.wasm`))
     .sort((a, b) => fs.statSync(`${b}/app_bg.wasm`).mtimeMs - fs.statSync(`${a}/app_bg.wasm`).mtimeMs);
-  if (built.length) return built[0];
-  console.error(`No engine to build around: run \`just engine ${asked ?? (dev ? "fast" : "tiny")}\` first.`);
-  process.exit(1);
+  return built[0];
 }
 
-/** Darkline's web build and web-static/ as one block of bytes; src/engine.ts takes it apart again. */
-async function pack() {
-  const engine = engineFolder();
+/** The compressed engine's file beside a release, named after all that it is made from. */
+const packName = () => {
+  const from = ["patches/darkline.patch", "patches/rune.patch"].concat(
+    ["versions.sh", "engine.sh", "build.mjs"].map((f) => `scripts/${f}`),
+  );
+  const hash = crypto.createHash("sha256");
+  for (const name of from) hash.update(fs.readFileSync(`${root}/${name}`));
+  return `engine-${hash.digest("hex").slice(0, 16)}.br`;
+};
+
+/** The compressed engine from the release of this version. */
+async function releasedEngine() {
+  const { version } = JSON.parse(fs.readFileSync(`${root}/manifest.json`, "utf8"));
+  const url = `https://github.com/L3-N0X/obsidian-darkline/releases/download/${version}/${packName()}`;
+  const got = args.some((a) => !a.startsWith("--")) || dev ? null : await fetch(url).catch(() => null);
+  if (!got?.ok) {
+    console.error(`No engine to build around: run \`just engine ${dev ? "fast" : "tiny"}\` first.`);
+    process.exit(1);
+  }
+  console.log(`no engine built here: taking the one released with ${version}`);
+  return Buffer.from(await got.arrayBuffer());
+}
+
+/** Where the files of Darkline's web release say what its own build would fill in. */
+const FILL = {
+  "index.html": [
+    [/<!--.*?-->\n?/gs, ""],
+    [/<script[^>]*src=[^>]*><\/script>/g, ""],
+    [/%MODULES%|<head>/g, ""],
+    [/%NAME%/g, "Darkline"],
+    [/%WASM_PATH%/g, "./app_bg.wasm"],
+    [/%VERSION%|%GOOGLE_CLIENT_ID%/g, ""],
+  ],
+  // Known by name, app.js becomes part of the bundle.
+  "boot.js": [[/import\((?:retry\.href|appUrl)\)/g, 'import("./app.js")']],
+  "ocr/ocr-storage.js": [[/%OCR_MODEL_BASE%/g, "https://anoma.ly/release/darkline/files/"]],
+};
+const ENTRY = 'import "./pwa.js";\nimport "./boot.js";\n';
+
+/** Darkline's web build as one block of bytes; src/engine.ts takes it apart again. */
+async function pack(engine) {
   const web = `${root}/build/web`;
   fs.rmSync(web, { recursive: true, force: true });
-  fs.cpSync(`${root}/web-static`, web, { recursive: true });
-  for (const name of ["app.js", "snippets"])
-    fs.cpSync(`${engine}/${name}`, `${web}/${name}`, { recursive: true });
+  fs.cpSync(engine, web, { recursive: true, filter: (f) => !f.endsWith("app_bg.wasm") });
+  fs.writeFileSync(`${web}/entry.js`, ENTRY);
+  for (const [name, changes] of Object.entries(FILL)) {
+    let text = fs.readFileSync(`${web}/${name}`, "utf8");
+    for (const [from, to] of changes) {
+      if (text.search(from) < 0) throw new Error(`Darkline's ${name} has changed: no ${from} in it`);
+      text = text.replace(from, to);
+    }
+    fs.writeFileSync(`${web}/${name}`, text);
+  }
 
   // The snippets load the text recognition by a URL; here it has to be part of the bundle.
   const byUrl = "import(new URL('./ocr/ocr-bridge.js', document.baseURI).href)";
@@ -61,11 +107,8 @@ async function pack() {
   const wasm = fs.readFileSync(`${engine}/app_bg.wasm`);
   const html = fs
     .readFileSync(`${web}/index.html`, "utf8")
-    .replace(/<script[^>]*src=[^>]*><\/script>/g, "")
-    .replace(/<link[^>]*>/g, "")
-    .replace("<head>", "")
-    .replace(/(name="wasm-path" content=")[^"]*/, "$1./app_bg.wasm")
-    .replace(/(name="wasm-bytes" content=")[^"]*/, `$1${wasm.length}`);
+    .replace("%WASM_BYTES%", String(wasm.length))
+    .replace("%ICON%", `data:image/png;base64,${fs.readFileSync(`${web}/icon.png`, "base64")}`);
   const files = {
     "index.html": Buffer.from(html),
     "dl.js": await bundle("entry.js"),
@@ -159,12 +202,18 @@ const finish = {
 
 let brotli = Buffer.alloc(0);
 if (!check) {
-  const raw = await pack();
+  const engine = builtEngine();
+  const raw = engine && (await pack(engine));
+  if (!raw) brotli = await releasedEngine();
+  else if (!dev) brotli = compress(raw);
   fs.mkdirSync(dist, { recursive: true });
-  for (const name of ["engine.pack", "dev-stamp"]) fs.rmSync(`${dist}/${name}`, { force: true });
+  for (const name of fs.readdirSync(dist))
+    if (/^(engine.*|dev-stamp)$/.test(name)) fs.rmSync(`${dist}/${name}`);
   if (dev) fs.writeFileSync(`${dist}/engine.pack`, raw);
-  else brotli = compress(raw);
-  console.log(`engine ${mb(raw.length)}${dev ? "" : `, compressed ${mb(brotli.length)}`}`);
+  else fs.writeFileSync(`${dist}/${packName()}`, brotli);
+  console.log(
+    `engine ${mb((raw ?? brotli).length)}${dev || !raw ? "" : `, compressed ${mb(brotli.length)}`}`,
+  );
 }
 
 const options = {
