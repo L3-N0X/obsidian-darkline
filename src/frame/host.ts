@@ -1,19 +1,10 @@
 import type { SaveOptions } from "../types";
+import "./obsidian";
 
-const H = globalThis.__DL_HOST,
-  BASE = (globalThis.__DL_BASE = H.base);
+const H = window.__DL_HOST,
+  BASE = (window.__DL_BASE = H.base);
 // Moved to another place in the window, a frame loads anew: what the last page in it left is dead.
 H.wake = H.halt = H.place = undefined;
-// Obsidian adds these to its own windows. It needs them here, too: a dialog that opens while the PDF has the
-// keyboard gives it back as it closes, and fails halfway on an element without them.
-Node.prototype.instanceOf = function (this: Node, type: { new (): object; name: string }) {
-  const own = (globalThis as unknown as Record<string, new () => object>)[type.name];
-  return this instanceof type || (!!own && this instanceof own);
-} as Node["instanceOf"];
-Object.defineProperties(Node.prototype, { win: { get: () => window }, doc: { get: () => document } });
-Element.prototype.hasClass = function (name) {
-  return this.classList.contains(name);
-};
 // First, before the pen keeps it. A tap that closes one of Obsidian's menus does nothing else; the pen writes on.
 const spent = new Set<number>();
 for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const)
@@ -32,8 +23,7 @@ for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] 
 const full = devicePixelRatio,
   budget = H.pixels ? Math.sqrt(H.pixels / (innerWidth * innerHeight)) : full;
 const most = Math.min(full, Math.max(1, budget));
-if (most < full)
-  Object.defineProperty(globalThis, "devicePixelRatio", { get: () => most, configurable: true });
+if (most < full) Object.defineProperty(window, "devicePixelRatio", { get: () => most, configurable: true });
 H.fullScale = full;
 /** A path within Darkline's build; null for anything else. */
 const rel = (from: RequestInfo | URL): string | null => {
@@ -46,8 +36,8 @@ const mime = (p: string) =>
     : p.endsWith(".js")
       ? "text/javascript"
       : "application/octet-stream";
-const of = globalThis.fetch.bind(globalThis);
-globalThis.fetch = async (u, o) => {
+const of = window.fetch.bind(window);
+window.fetch = async (u, o) => {
   const p = rel(u);
   if (p === null) return of(u, o);
   H.log("asset", p);
@@ -59,21 +49,21 @@ globalThis.fetch = async (u, o) => {
     return new Response("", { status: 404 });
   }
 };
-globalThis.Worker = class extends Worker {
+window.Worker = class extends Worker {
   constructor(u: string | URL, o?: WorkerOptions) {
     const p = rel(u);
     H.log("worker", String(u));
     super(p === null ? u : H.worker(p), o);
   }
 };
-Object.defineProperty(globalThis, "launchQueue", {
+Object.defineProperty(window, "launchQueue", {
   value: {
     setConsumer(f: (launch: object) => void) {
       f({ files: [{ getFile: async () => new File([await H.pdf()], H.name) }] });
     },
   },
 });
-(globalThis as { showSaveFilePicker?: unknown }).showSaveFilePicker = async (o?: SaveOptions) => ({
+(window as { showSaveFilePicker?: unknown }).showSaveFilePicker = async (o?: SaveOptions) => ({
   kind: "file",
   name: o?.suggestedName ?? H.name,
   queryPermission: async () => "granted",
@@ -195,7 +185,7 @@ addEventListener("runepresent", () => H.log("present"), { once: true });
 addEventListener(
   "runepresent",
   () =>
-    setTimeout(() => {
+    window.setTimeout(() => {
       const c = document.querySelector("canvas"),
         w = (d: number) =>
           c?.dispatchEvent(
@@ -208,7 +198,7 @@ addEventListener(
             }),
           );
       w(24);
-      setTimeout(() => {
+      window.setTimeout(() => {
         w(-200);
         H.log("warm");
       }, 120);
@@ -230,7 +220,7 @@ H.flash = (m) => {
       k = v.join();
     still = k === last ? still + 1 : 0;
     last = k;
-    if (still < 3) return void requestAnimationFrame(f);
+    if (still < 3) return void window.requestAnimationFrame(f);
     for (let i = 1; i + 4 < v.length; i += 5)
       if (v[i] === m.page) {
         const [x0, y0, x1, y1] = [...m.rect],
@@ -249,5 +239,5 @@ H.flash = (m) => {
         ).onfinish = () => d.remove();
       }
   };
-  requestAnimationFrame(f);
+  window.requestAnimationFrame(f);
 };

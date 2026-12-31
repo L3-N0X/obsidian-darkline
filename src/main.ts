@@ -93,7 +93,9 @@ export default class DarklinePlugin extends Plugin {
 
   /** What Darkline follows Obsidian in. */
   around(): Around {
-    return { dark: document.body.hasClass("theme-dark"), language: getLanguage() };
+    // Of the main window: a new one gets its theme a moment later.
+    const { body } = this.app.workspace.containerEl.ownerDocument;
+    return { dark: body.hasClass("theme-dark"), language: getLanguage() };
   }
 
   openPdfs() {
