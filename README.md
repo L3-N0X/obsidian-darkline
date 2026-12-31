@@ -186,11 +186,18 @@ Everything is under _Settings → Darkline PDF_, and Obsidian's settings search 
 
 ## Install
 
-The plugin isn't in Obsidian's community list yet:
+In Obsidian, open _Settings → Community plugins → Browse_, search for **Darkline PDF**, install it and turn it on.
+
+<details>
+<summary><b>Install it by hand</b></summary>
+
+<br>
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/L3-N0X/obsidian-darkline/releases/latest).
 2. Put them into `<your vault>/.obsidian/plugins/darkline-pdf/`.
 3. Restart Obsidian and turn on **Darkline PDF** under _Settings → Community plugins_.
+
+</details>
 
 PDFs now open in Darkline. Turn the plugin off to get Obsidian's own viewer back; your annotations stay in the files.
 
@@ -212,12 +219,15 @@ On the desktop, signed PDFs and ones with redactions are not saved by themselves
 
 <br>
 
-Not to open, read or edit PDFs. Text recognition downloads its models from Darkline's server (`anoma.ly`) the first time you use it, and then runs on your device. A few of Darkline's functions go online when you use them, such as checking a digital signature.
+Not to open, read or edit PDFs, and it sends no usage data. Signing and checking signatures work offline, too. It goes online for this only:
+
+- **Text recognition** downloads its models from Darkline's server, `anoma.ly`, the first time it is used. It then runs on your device. As it starts by itself on scans, you can turn that off in the settings.
+- **Links in a PDF** open in your browser when you click them.
 
 </details>
 
 <details>
-<summary><b>Why is it 15 MB?</b></summary>
+<summary><b>Why is it 16 MB?</b></summary>
 
 <br>
 
@@ -272,11 +282,17 @@ stop if you have changes there that were made on older patches.
 | change Darkline itself: edit `darkline/` or `rune/`, then     | `just check-engine`, `just engine`, `just patches` |
 | try it on an Android device (`.env.example`)                  | `just device`                                      |
 | build what is released                                        | `just engine tiny`, `just build`                   |
+| make a released `main.js` again, without Rust                 | `pnpm install`, `pnpm run build` at its tag        |
 | release                                                       | `just release patch`                               |
 
 **CI** checks formatting, lint, types, unit tests, that the code bundles and that the patches apply. The engine is
 built only on `main`, and only when something it is made from changed. `just release` opens a pull request
-with a new version; once that is merged and built, CI publishes it as a GitHub release.
+with a new version; once that is merged and built, CI publishes it as a GitHub release, with a signed proof that the
+files were built there (`gh attestation verify main.js -R L3-N0X/obsidian-darkline`).
+
+**A new version of Darkline**: change `scripts/versions.sh` (Rune's revision is the one in Darkline's `Cargo.toml`), merge
+our patches onto it in `darkline/` and `rune/`, then `just patches force`, `just check-engine`, `just engine tiny`,
+`just build` and `just test-app`.
 
 Where things are:
 
@@ -285,7 +301,6 @@ Where things are:
   `links.ts` highlights and notes, `buttons.ts` the toolbar's buttons, `settings.ts` the page in Obsidian's
   settings, `darkline.ts` Darkline's own settings, `viewer.ts` which viewer opens a PDF. `src/frame/` runs inside
   the frame: `host.ts` stands in for the network and the file system, `pen.ts` draws ink as it is written.
-- `web-static/`: the files of Darkline's web release that need no build.
 - `patches/`: our changes to Darkline and to its UI framework Rune, at the versions in `scripts/versions.sh`. Their
   clones, `darkline/` and `rune/`, are not in this repository: only what `just patches` writes is.
 - `tests/unit/`: run by `just check`. `tests/desktop/`: run by `just test-app`. `tests/device/`: with real stylus and

@@ -37,6 +37,13 @@ const shot = async (n) =>
     `${O}/bar-${n}.png`,
     Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"),
   );
+/** Darkline brings its buttons' names up to date when it has time: asks again until it fits, or 5 s are over. */
+const settled = async (ask, fits) => {
+  for (const end = Date.now() + 5000; ; await zz(100)) {
+    const got = await ask();
+    if (fits(got) || Date.now() > end) return got;
+  }
+};
 let bad = 0;
 const is = (what, ok, info = "") => {
     if (!ok) bad++;
@@ -109,12 +116,13 @@ for (const side of ["left", "right"]) {
     `(()=>{${P}.settings.toolbar=${JSON.stringify(side)};app.workspace.activeLeaf.view.showButtons()})()`,
   );
   await zz(700);
-  const r = JSON.parse(
-    await ev(
+  const there = (r) => r.n === 10 && r[side[0]] < 30 && r[side[0]] >= 0;
+  const where = () =>
+    ev(
       `(()=>{const f=app.workspace.activeLeaf.view.frame,b=[...f.contentDocument.querySelectorAll('button')].filter(b=>/^(Pages|Highlight|Draw|Sign|Add|All tools|Reading mode|Undo|Find|More)$/.test(b.getAttribute('aria-label'))).map(b=>b.getBoundingClientRect());return JSON.stringify({n:b.length,l:Math.min(...b.map(r=>r.left)),r:f.clientWidth-Math.max(...b.map(r=>r.right))})})()`,
-    ),
-  );
-  is(`it floats on the ${side}`, r.n === 10 && r[side[0]] < 30 && r[side[0]] >= 0, JSON.stringify(r));
+    ).then(JSON.parse);
+  const r = await settled(where, there);
+  is(`it floats on the ${side}`, there(r), JSON.stringify(r));
   await shot(`tablet-${side}`);
 }
 is("the page moves up into the bar's room", (await top()) < before - 40, `${before} > ${await top()}`);
@@ -141,22 +149,16 @@ await zz(200);
 await shot("settings-own");
 await ev(`app.setting.close()`);
 await zz(900);
-const b = await names(),
+const chosen = (b) =>
+  /Highlight\|Draw\|Add\|All tools\|Reading mode\|Underline\|More/.test(b) && !/Sign|Pages\|/.test(b);
+const b = await settled(names, chosen),
   l = await ev(`${P}.settings.buttons.join()`);
-is(
-  "they change at once, in the order chosen",
-  /Highlight\|Draw\|Add\|All tools\|Reading mode\|Underline\|More/.test(b) && !/Sign|Pages\|/.test(b),
-  b + "  " + l,
-);
+is("they change at once, in the order chosen", chosen(b), b + "  " + l);
 await shot("tablet-own");
 await press("/^More$/");
-const m = await names();
-is(
-  "what is hidden is under More, once",
-  m.split("|").filter((x) => x === "Find").length === 1 &&
-    m.split("|").filter((x) => x === "Pages").length === 1,
-  m,
-);
+const once = (m) => ["Find", "Pages"].every((n) => m.split("|").filter((x) => x === n).length === 1);
+const m = await settled(names, once);
+is("what is hidden is under More, once", once(m), m);
 await shot("more");
 await size(393, 852, true);
 await open();

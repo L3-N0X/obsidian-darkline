@@ -97,7 +97,12 @@ const HL = 0.35;
 function canvas() {
   if (cv) return;
   cv = document.createElement("canvas");
-  cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483647";
+  cv.id = "dl-ink";
+  const s = new CSSStyleSheet();
+  s.replaceSync(
+    "#dl-ink{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483647}",
+  );
+  document.adoptedStyleSheets.push(s);
   document.body.append(cv);
   g = cv.getContext("2d", { desynchronized: true })!;
   size();

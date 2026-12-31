@@ -26,9 +26,13 @@ changes() { # folder, revision, tree
   local out=()
   [ "$1" != darkline ] || out=(':!.cargo/config.toml' ':!Cargo.lock')
   # Spelled out, so that nobody's git settings change how the same patch is written.
-  GIT_CONFIG_GLOBAL=/dev/null git -C "$1" diff --binary --no-color --no-ext-diff --no-renames \
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$1" diff --binary --abbrev=8 --no-color --no-ext-diff --no-renames \
     --diff-algorithm=histogram --unified=3 "$2" "$3" -- . ${out[@]+"${out[@]}"}
 }
+
+# Whether a patch on stdin says the same as another. Not by its `index` lines: git writes longer hashes there as a
+# clone grows.
+same_as() { cmp -s <(sed '/^index /d') <(sed '/^index /d' "$1"); } # patch
 
 # Names a patch together with the revision it is for.
 name_of() { { echo "$1"; cat; } | git hash-object --stdin; } # revision, patch on stdin
@@ -48,7 +52,7 @@ compare() { # folder
   rev=$(revision "$folder") moved=
   tree=$(snapshot "$folder")
   if git -C "$folder" cat-file -e "$rev^{commit}" 2>/dev/null &&
-    changes "$folder" "$rev" "$tree" | cmp -s - "patches/$folder.patch"; then
+    changes "$folder" "$rev" "$tree" | same_as "patches/$folder.patch"; then
     state=same
     return
   fi
@@ -65,7 +69,7 @@ compare() { # folder
       revision "$folder"
     )
     git -C "$folder" cat-file -e "$old_rev^{commit}" 2>/dev/null || continue
-    if changes "$folder" "$old_rev" "$tree" | cmp -s - <(git show "$commit:patches/$folder.patch" 2>/dev/null); then
+    if changes "$folder" "$old_rev" "$tree" | same_as <(git show "$commit:patches/$folder.patch" 2>/dev/null); then
       [ "$old_rev" = "$rev" ] || moved=1
       return
     fi

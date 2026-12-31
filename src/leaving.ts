@@ -66,17 +66,10 @@ function park(frame: HTMLIFrameElement): HTMLElement | null {
   const { width, height } = frame.getBoundingClientRect();
   frame.blur();
   frame.inert = true;
-  frame.setCssStyles({ position: "absolute", visibility: "hidden", zIndex: "-1" });
-  if (width && height) frame.setCssStyles({ width: `${width}px`, height: `${height}px` });
+  frame.addClass("dl-parked");
+  if (width && height) frame.setCssProps({ width: `${width}px`, height: `${height}px` });
   if (!canPark() || !frame.isConnected) return null;
-  const holder = frame.ownerDocument.body.createDiv();
-  holder.setCssStyles({
-    position: "fixed",
-    inset: "0",
-    overflow: "hidden",
-    zIndex: "-1",
-    pointerEvents: "none",
-  });
+  const holder = frame.ownerDocument.body.createDiv("dl-holder");
   holder.moveBefore(frame, null);
   return holder;
 }

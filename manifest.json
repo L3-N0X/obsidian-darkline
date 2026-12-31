@@ -5,5 +5,6 @@
   "minAppVersion": "1.13.0",
   "description": "A full PDF editor in your vault: write with a pen, highlight, link quotes to notes, edit text, recognise scans and organise pages. Saved into the PDF itself.",
   "author": "L3-N0X",
+  "authorUrl": "https://github.com/L3-N0X",
   "isDesktopOnly": false
 }

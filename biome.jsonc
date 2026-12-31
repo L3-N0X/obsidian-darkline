@@ -4,8 +4,6 @@
   "files": {
     "includes": [
       "**",
-      // Files of Darkline's web release, kept as they came.
-      "!web-static",
       // Not even looked at: large, and none of ours.
       "!!darkline",
       "!!rune",

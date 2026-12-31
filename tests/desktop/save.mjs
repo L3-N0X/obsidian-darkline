@@ -53,7 +53,12 @@ await zz(500);
 await ev(
   `(async()=>{const f=app.vault.getAbstractFileByPath("Link.pdf");if(f)await app.vault.delete(f);await app.vault.createBinary("Link.pdf",await app.vault.adapter.readBinary("Paper.pdf"));window.__dlLog=[];await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("Link.pdf"))})()`,
 );
-await zz(3500);
+const logged = async (name, ms) => {
+  for (const end = Date.now() + ms; Date.now() < end; await zz(100))
+    if ((await ev(`window.__dlLog.some((x) => x.ev === "${name}")`)) === true) return;
+};
+await logged("warm", 12000);
+await zz(500);
 await m("mouseMoved", 620, 440, "none", 0);
 for (const i of [1, 2]) {
   await m("mousePressed", 620, 440, "left", i);
@@ -63,7 +68,8 @@ for (const i of [1, 2]) {
 }
 await zz(500);
 await key("H", 72, 10);
-await zz(6000);
+await logged("save", 10000);
+await zz(2000); // a second one would come now
 let bad = 0;
 const is = (what, ok, info = "") => {
     if (!ok) bad++;
