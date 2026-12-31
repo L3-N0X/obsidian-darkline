@@ -301,10 +301,10 @@ stop if you have changes there that were made on older patches.
 | make a released `main.js` again, without Rust                 | `pnpm install`, `pnpm run build` at its tag        |
 | release                                                       | `just release patch`                               |
 
-**CI** checks formatting, lint, types, unit tests, that the code bundles and that the patches apply. The engine is
-built only on `main`, and only when something it is made from changed. `just release` opens a pull request
-with a new version; once that is merged and built, CI publishes it as a GitHub release, with a signed proof that the
-files were built there (`gh attestation verify main.js -R L3-N0X/obsidian-darkline`).
+**CI** checks formatting, lint, the rules of Obsidian's review, types, unit tests, that the code bundles and that the
+patches apply. The engine is built only on `main`, and only when something it is made from changed. `just release` opens
+a pull request with a new version; once that is merged and built, CI publishes it as a GitHub release, with a signed
+proof that the files were built there (`gh attestation verify main.js -R L3-N0X/obsidian-darkline`).
 
 **A new version of Darkline**: change `scripts/versions.sh` (Rune's revision is the one in Darkline's `Cargo.toml`), merge
 our patches onto it in `darkline/` and `rune/`, then `just patches force`, `just check-engine`, `just engine tiny`,

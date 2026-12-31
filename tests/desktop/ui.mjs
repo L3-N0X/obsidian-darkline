@@ -67,6 +67,23 @@ for (const [name, width, height] of [
     ),
   );
   await shot(name + "-oklch");
+  // Little room above a keyboard: only what is typed in stays.
+  await send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height: 480,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await zz(400);
+  const typing = (what) =>
+    ev(
+      `(()=>{${Q(".dl-hex")}.${what}();return ['.dl-area','.dl-hex'].map(s=>document.querySelector(s).isShown())+''})()`,
+    );
+  const [focus, blur] = [await typing("focus"), await typing("blur")];
+  const ok = focus === "false,true" && blur === "true,true";
+  console.log(ok ? "PASS" : "FAIL", name, "with a keyboard", focus, blur);
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+  await zz(400);
   await ev(`[...document.querySelectorAll('.dl-foot button')].find(b=>/Pin/.test(b.textContent)).click()`);
   console.log("pinned", await ev(`JSON.stringify(app.workspace.activeLeaf.view.host.pen.palette)`));
   await ev(`${Q('[aria-label="Thickness"]')}.click()`);

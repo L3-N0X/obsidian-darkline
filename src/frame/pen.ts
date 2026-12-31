@@ -39,7 +39,7 @@ type Sample = Pick<PointerEvent, "clientX" | "clientY" | "pressure">;
 const Op = { ink: 0, erase: 1, undo: 2, redo: 3, done: 4, first: 5 };
 const SHAPE: Record<Shape, number> = { line: 6, arrow: 7, rect: 8, ellipse: 9 };
 
-const H = globalThis.__DL_HOST,
+const H = window.__DL_HOST,
   REST = 2500,
   LONGEST = 20000;
 /** What Darkline's toolbar covers: x, y, width and height. The pen presses its buttons there. */
@@ -86,10 +86,10 @@ function follow() {
   following = true;
   const f = () => {
     if (look()) repaint();
-    if (pending.length || sent.length) requestAnimationFrame(f);
+    if (pending.length || sent.length) window.requestAnimationFrame(f);
     else following = false;
   };
-  requestAnimationFrame(f);
+  window.requestAnimationFrame(f);
 }
 const pen = H.pen; // pen-settings.js; the menu changes it
 const HL = 0.35;
@@ -241,7 +241,7 @@ const op = (kind: number, s: Stroke | null = null, pts: Point[] = []) => {
   queue.push([kind, pts.length, s?.page ?? 0, s?.width ?? 0, r, gr, b, s?.opacity ?? 1, ...pts.flat()]);
 };
 function flush() {
-  clearTimeout(timer);
+  window.clearTimeout(timer);
   if (!pending.length) return;
   for (const s of pending)
     if (s.shape) op(SHAPE[s.shape], s, [s.pts[0], s.pts[s.pts.length - 1]]);
@@ -259,7 +259,7 @@ function flush() {
   tell();
 }
 const later = () => {
-  clearTimeout(timer);
+  window.clearTimeout(timer);
   timer = window.setTimeout(() => {
     if (!cur) flush();
   }, REST);
@@ -269,9 +269,9 @@ H.inkTake = () => {
   const all = Float64Array.from(queue.flat());
   queue = [];
   const gone = sent.slice(); // Darkline paints these from its next frame on.
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
+  window.requestAnimationFrame(() =>
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
         sent = sent.filter((s) => !gone.includes(s));
         repaint();
       }),
@@ -396,7 +396,7 @@ function move(cur: Stroke, e: PointerEvent) {
   take(cur, c, 0, 0);
   H.stat?.push(performance.now() - e.timeStamp);
 }
-const raw = "onpointerrawupdate" in globalThis;
+const raw = "onpointerrawupdate" in window;
 const on = (type: string, f: (e: PointerEvent) => void) =>
   addEventListener(type, f as EventListener, { capture: true, passive: false });
 /** The stroke this event belongs to, if it is the pen that draws. */
@@ -444,7 +444,7 @@ on("pointerdown", (e) => {
   const page = pageAt(e.clientX, e.clientY);
   if (page === null) return;
   eat(e);
-  clearTimeout(timer);
+  window.clearTimeout(timer);
   undone = [];
   const at = place.pages.get(page)!,
     z = place.z;

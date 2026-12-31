@@ -43,11 +43,39 @@
   background: var(--background-modifier-border);
 }
 
+/* What Obsidian and themes give every button. */
+.dl-pen button.dl-b,
+.dl-pen button.dl-swatch,
+.dl-panel button.dl-b,
+.dl-panel button.dl-swatch,
+.dl-panel button.dl-shape,
+.dl-panel .dl-seg button[data-space] {
+  appearance: none;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  text-shadow: inherit;
+  white-space: inherit;
+  justify-content: normal;
+  touch-action: auto;
+  transition: none;
+}
 .dl-pen button.dl-b,
 .dl-pen button.dl-swatch,
 .dl-panel button.dl-b,
 .dl-panel button.dl-swatch {
-  all: unset;
   box-sizing: border-box;
   flex: none;
   width: var(--dl-b);
@@ -135,7 +163,6 @@
   padding: 6px;
 }
 .dl-panel button.dl-shape {
-  all: unset;
   box-sizing: border-box;
   width: 74px;
   padding: 10px 4px 8px;
@@ -260,7 +287,6 @@
   background: var(--background-modifier-border);
 }
 .dl-panel .dl-seg button[data-space] {
-  all: unset;
   box-sizing: border-box;
   height: 30px;
   padding: 0 9px;
@@ -356,13 +382,8 @@
 .dl-pen:not(.is-wide) .dl-group + .dl-group::before {
   display: none;
 }
-.dl-panel [style*="display: none"] {
-  display: none !important;
-}
 /* Little room above a keyboard: what is typed in stays, the rest waits. */
-.dl-short
-  .dl-panel:has(input[type="text"]:focus)
-  :is(.dl-area, .dl-hue, .dl-pins, .dl-stroke, .dl-foot, .dl-press) {
+.dl-short .dl-panel.is-typing :is(.dl-area, .dl-hue, .dl-pins, .dl-stroke, .dl-foot, .dl-press) {
   display: none;
 }
 

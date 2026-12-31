@@ -52,7 +52,7 @@ check:
     #!/usr/bin/env bash
     # All at once; each one's output comes in one piece.
     jobs=()
-    for task in lint typecheck test "build --check"; do
+    for task in lint review typecheck test "build --check"; do
       (out=$(pnpm run --silent $task 2>&1) && echo "ok      $task" || { printf 'FAILED  %s\n%s\n' "$task" "$out"; exit 1; }) &
       jobs+=($!)
     done

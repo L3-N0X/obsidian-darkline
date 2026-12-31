@@ -334,6 +334,10 @@ export class PenBar {
     for (const t of ["touchstart", "touchmove"])
       el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
     this.keepFocus(el);
+    el.addEventListener("focusin", (e) =>
+      el.toggleClass("is-typing", (e.target as Element).matches("input")),
+    );
+    el.addEventListener("focusout", () => el.removeClass("is-typing"));
     const away = (e: PointerEvent) => {
       if (!el.contains(e.target as Node) && !this.bar.contains(e.target as Node)) this.close();
     };
