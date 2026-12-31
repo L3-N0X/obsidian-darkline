@@ -1,0 +1,64 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Here or at Darkline?** This plugin puts the [Darkline](https://github.com/anomalyco/darkline) PDF editor into Obsidian, with some changes of its own.
+
+        - **Report it here** if it is about Obsidian: installing, opening and saving, sync, links to notes, the plugin's settings, new handwritten notes, writing with a pen, or anything on a phone or tablet.
+        - **Report it to [Darkline](https://github.com/anomalyco/darkline/issues)** if the Darkline app does the same with the same PDF. This is often so for how a page is drawn, editing its text, forms, export and text recognition. You can try it in [Darkline's browser app](https://anoma.ly/darkline/app/), without installing anything.
+        - **Not sure?** Report it here.
+
+        Issues are public: please attach no private PDFs or screenshots of private notes.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what happened, and what you expected instead. A screenshot or recording helps.
+      placeholder: |
+        1. Open a PDF
+        2. …
+
+        I expected …, but …
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Under Settings → Community plugins.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: Under Settings → General.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and system
+      description: And the pen, if it is about writing.
+      placeholder: Galaxy Tab S9, Android 15, S Pen
+    validations:
+      required: true
+  - type: dropdown
+    id: darkline
+    attributes:
+      label: Does the Darkline app do the same?
+      options:
+        - I haven't tried it
+        - No, only the plugin does it
+        - It can't be tried there, as it is about Obsidian, the pen or a phone or tablet
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: The PDF, errors and anything else
+      description: The PDF, if it can be shared; often a single page is enough. Errors are in the developer console (Ctrl+Shift+I, or Cmd+Option+I on macOS).

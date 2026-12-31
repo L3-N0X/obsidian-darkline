@@ -4,12 +4,11 @@ Thank you for helping. Reports, ideas and pull requests are all welcome.
 
 ## Report a bug
 
-[Open an issue](https://github.com/L3-N0X/obsidian-darkline/issues/new) with:
+[Open an issue](https://github.com/L3-N0X/obsidian-darkline/issues/new/choose). There are forms for a bug, a feature
+request and anything else.
 
-- what you did, what happened, and what you expected instead,
-- the versions of Obsidian (_Settings → General_) and of the plugin,
-- the device and its system, and the pen if it is about writing,
-- the PDF, if it can be shared. Issues are public, so please no private ones; often a single page is enough.
+For a bug, say what you did, what happened and what you expected, with your versions and device. Issues are public, so
+please attach no private PDFs.
 
 If it is about more than Obsidian, see whether [Darkline](https://github.com/anomalyco/darkline) itself does the same.
 Then it is better reported there.

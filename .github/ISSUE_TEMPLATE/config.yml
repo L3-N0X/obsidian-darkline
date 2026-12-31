@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Darkline, the PDF editor itself
+    url: https://github.com/anomalyco/darkline/issues
+    about: For what also happens in the Darkline app, outside Obsidian. Not sure? Open an issue here.
