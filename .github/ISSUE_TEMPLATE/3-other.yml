@@ -1,0 +1,13 @@
+name: Something else
+description: A question, an idea about the documentation, or whatever doesn't fit above
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions about the Darkline app, its command line or MCP server belong to [Darkline](https://github.com/anomalyco/darkline). Everything about this plugin is welcome here. Issues are public, so please include nothing private.
+  - type: textarea
+    id: text
+    attributes:
+      label: What is it about?
+    validations:
+      required: true

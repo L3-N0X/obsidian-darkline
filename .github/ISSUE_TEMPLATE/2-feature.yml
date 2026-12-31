@@ -1,0 +1,24 @@
+name: Feature request
+description: Something the plugin should do, or do differently
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Here or at Darkline?** The PDF editor in this plugin is [Darkline](https://github.com/anomalyco/darkline).
+
+        - **Ask here** for what has to do with Obsidian, notes and links, the pen, or phones and tablets.
+        - **Ask [Darkline](https://github.com/anomalyco/darkline/issues)** for what any PDF editor user would want, such as a new tool, an export format or better text editing. The plugin gets it with a later Darkline version, and each change made only here has to be carried along with every one.
+        - **Not sure?** Ask here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The task or problem, and how you get by today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Your idea, if you have one. Sketches and examples from other apps help.
