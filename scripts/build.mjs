@@ -5,8 +5,8 @@
 //     --watch    and again at every change; the plugin reloads itself
 //     --check    only bundles the code, without an engine and without writing anything
 //
-// Without an engine built here, a release build takes the one CI published with the same version, if it was made
-// from the same patches. So the released main.js can be made again without Rust, as Obsidian's directory does.
+// Without an engine built here, a release build takes the one CI published, if there is one made from the same
+// patches. So the released main.js can be made again without Rust, as Obsidian's directory does.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,26 +31,26 @@ function builtEngine() {
   return built[0];
 }
 
-/** The compressed engine's file beside a release, named after all that it is made from. */
+/** The compressed engine's name, after all that it is made from. */
 const packName = () => {
   const from = ["patches/darkline.patch", "patches/rune.patch"].concat(
     ["versions.sh", "engine.sh", "build.mjs"].map((f) => `scripts/${f}`),
   );
   const hash = crypto.createHash("sha256");
   for (const name of from) hash.update(fs.readFileSync(`${root}/${name}`));
-  return `engine-${hash.digest("hex").slice(0, 16)}.br`;
+  return `engine-${hash.digest("hex").slice(0, 16)}`;
 };
 
-/** The compressed engine from the release of this version. */
+/** The compressed engine from its own release, which every version of the plugin with this engine shares. */
 async function releasedEngine() {
-  const { version } = JSON.parse(fs.readFileSync(`${root}/manifest.json`, "utf8"));
-  const url = `https://github.com/L3-N0X/obsidian-darkline/releases/download/${version}/${packName()}`;
+  const name = packName();
+  const url = `https://github.com/L3-N0X/obsidian-darkline/releases/download/${name}/${name}.br`;
   const got = args.some((a) => !a.startsWith("--")) || dev ? null : await fetch(url).catch(() => null);
   if (!got?.ok) {
     console.error(`No engine to build around: run \`just engine ${dev ? "fast" : "tiny"}\` first.`);
     process.exit(1);
   }
-  console.log(`no engine built here: taking the one released with ${version}`);
+  console.log(`no engine built here: taking the released ${name}`);
   return Buffer.from(await got.arrayBuffer());
 }
 
@@ -210,7 +210,7 @@ if (!check) {
   for (const name of fs.readdirSync(dist))
     if (/^(engine.*|dev-stamp)$/.test(name)) fs.rmSync(`${dist}/${name}`);
   if (dev) fs.writeFileSync(`${dist}/engine.pack`, raw);
-  else fs.writeFileSync(`${dist}/${packName()}`, brotli);
+  else fs.writeFileSync(`${dist}/${packName()}.br`, brotli);
   console.log(
     `engine ${mb((raw ?? brotli).length)}${dev || !raw ? "" : `, compressed ${mb(brotli.length)}`}`,
   );

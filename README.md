@@ -306,6 +306,9 @@ built only on `main`, and only when something it is made from changed. `just rel
 with a new version; once that is merged and built, CI publishes it as a GitHub release, with a signed proof that the
 files were built there (`gh attestation verify main.js -R L3-N0X/obsidian-darkline`).
 
+A new engine gets a pre-release of its own, `engine-…`. `pnpm run build` takes it from there where Rust is missing, as
+Obsidian's review does when it builds the plugin again.
+
 **A new version of Darkline**: change `scripts/versions.sh` (Rune's revision is the one in Darkline's `Cargo.toml`), merge
 our patches onto it in `darkline/` and `rune/`, then `just patches force`, `just check-engine`, `just engine tiny`,
 `just build` and `just test-app`.
