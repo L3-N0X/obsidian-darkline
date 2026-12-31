@@ -22,6 +22,22 @@ import {
 export const VIEW = "darkline";
 const BASE = "https://darkline.invalid/app/"; // never fetched: frame/host.ts answers for it
 
+const PAGE: [name: string, icon: string] = ["New page like this one", "file-plus"];
+
+export function offerPage(plugin: DarklinePlugin): void {
+  plugin.addCommand({
+    id: "new-page",
+    name: PAGE[0],
+    icon: PAGE[1],
+    checkCallback: (checking) => {
+      const view = plugin.app.workspace.getActiveViewOfType(DarklineView);
+      if (!view?.host) return false;
+      if (!checking) view.newPage();
+      return true;
+    },
+  });
+}
+
 /** Jobs that leave the PDF as it is. */
 const COPIES = new Set(["extract", "split", "protect", "archive", "show"]);
 
@@ -47,6 +63,7 @@ export class DarklineView extends FileView {
   ) {
     super(leaf);
     this.registerEvent(this.app.vault.on("modify", (f) => void this.changed(f)));
+    this.addAction(PAGE[1], PAGE[0], () => this.newPage());
   }
 
   getViewType() {
@@ -355,6 +372,7 @@ export class DarklineView extends FileView {
         undo: () => host.penUndo?.(),
         redo: () => host.penRedo?.(),
         done: () => host.penDone?.(),
+        page: () => this.newPage(),
         // Darkline's shortcuts work while its frame has the focus.
         back: () => this.frame?.contentWindow?.focus(),
       },
@@ -374,12 +392,20 @@ export class DarklineView extends FileView {
     else this.goal = place;
   }
 
-  /** Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, or `side`, where. */
-  private send(verb: "go" | "delete" | "bar" | "side", place: Place) {
+  /** Asks Darkline for something: `go` to a highlight, `delete` it, `bar`, the buttons to show, `side`, where, or `like`. */
+  private send(verb: "go" | "delete" | "bar" | "side" | "like", place: Place) {
     if (!this.host) return;
     this.host.asks.push(ask(verb, place));
-    if (verb === "delete") this.host.touched = performance.now();
+    if (verb === "delete" || verb === "like") this.host.touched = performance.now();
     this.host.wake?.();
+  }
+
+  /** Adds a page of the same paper after the one that is read, and goes there. */
+  newPage() {
+    // What the pen has just written belongs to the page before.
+    this.host?.flush?.();
+    // Darkline knows itself which page is read.
+    this.send("like", { page: 0, id: "" });
   }
 
   /** Shows the toolbar as it is in the settings now. */

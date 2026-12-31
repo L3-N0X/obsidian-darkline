@@ -209,7 +209,7 @@ index 4255642..ca38bb2 100644
              _ if w.tried => {}
              _ if left > 0.0 => wake = Some(wake.map_or(left, |l| l.min(left))),
 diff --git a/apps/desktop/src/edit/markup.rs b/apps/desktop/src/edit/markup.rs
-index 0dd521a..ef3b774 100644
+index 0dd521a..65751cf 100644
 --- a/apps/desktop/src/edit/markup.rs
 +++ b/apps/desktop/src/edit/markup.rs
 @@ -577,7 +577,7 @@ pub fn busy(s: &App) -> bool {
@@ -231,7 +231,7 @@ index 0dd521a..ef3b774 100644
      }
      if filled(&m.shape) {
          m.fill_color = s.edit.mk.fill.map(|f| rgb(fill(f)));
-@@ -804,6 +807,123 @@ fn mark_selection(s: &mut App, tool: Tool) {
+@@ -804,6 +807,131 @@ fn mark_selection(s: &mut App, tool: Tool) {
      clear_selection(s);
  }
  
@@ -271,6 +271,14 @@ index 0dd521a..ef3b774 100644
 +pub fn host_ask(s: &mut App, ask: &reader_mobile_view::host_links::Ask) {
 +    if matches!(ask.verb.as_str(), "bar" | "side") {
 +        return; // the other layout's; this one has Customize toolbar…
++    }
++    if ask.verb == "like" {
++        // After the page in view, whatever is selected in the sidebar. The tool stays.
++        let Some(page) = s.tab().map(|t| t.view.vis.current) else { return };
++        if super::apply(s, Op::InsertLike { page, at: page + 1 }).is_some() {
++            s.go_to_page(page + 1, None);
++        }
++        return;
 +    }
 +    let found = super::editor(s).and_then(|ed| ask.find(&ed.doc)).map(|(p, a)| (p, a.annot, a.rect));
 +    if ask.verb == "delete" {
@@ -355,7 +363,7 @@ index 0dd521a..ef3b774 100644
  /// Add note, with text selected: one highlight that carries the note (as Preview and Edge make
  /// it), its bubble open for the words; a selection over pages, one highlight a page,
  /// the first carrying it.
-@@ -1037,7 +1157,7 @@ fn width_rows(now: f64) -> Vec<crate::own_menu::Row> {
+@@ -1037,7 +1165,7 @@ fn width_rows(now: f64) -> Vec<crate::own_menu::Row> {
  
  /// The toolbar's Width, beside Page Layout while drawing: new drawings' width.
  pub fn width_button(s: &App, k: &Kit) -> Option<El> {
@@ -364,7 +372,7 @@ index 0dd521a..ef3b774 100644
          return None;
      }
      let b = IconButton::new(&WIDTH_ICON).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::markup_line_width()).expanded(crate::own_menu::open_under(s, "draw-width"));
-@@ -1291,6 +1411,21 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
+@@ -1291,6 +1419,21 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
      found.is_some()
  }
  
@@ -386,7 +394,7 @@ index 0dd521a..ef3b774 100644
  fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
      let tab = s.tab()?;
      let l = &tab.view.layout;
-@@ -1664,6 +1799,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1664,6 +1807,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                      close_note(s);
                      s.edit.mk.picked = None;
                      (s.edit.mk.ink_open, s.edit.mk.fill_open) = (false, false);
@@ -394,7 +402,7 @@ index 0dd521a..ef3b774 100644
                      s.edit.mk.drawing = Some((page, vec![pt]));
                  }
                  Phase::Move => {
-@@ -1673,6 +1809,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1673,6 +1817,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              Tool::Ink => {
                                  if pts.last().is_none_or(|l| (l[0] - pt[0]).abs() + (l[1] - pt[1]).abs() > 0.5) {
                                      pts.push(pt);
@@ -402,7 +410,7 @@ index 0dd521a..ef3b774 100644
                                  }
                              }
                              _ => {
-@@ -1696,8 +1833,21 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
+@@ -1696,8 +1841,21 @@ pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool, shift: bool) -> bool {
                              }
                              return true;
                          }
@@ -425,7 +433,7 @@ index 0dd521a..ef3b774 100644
                              Tool::Rect if size > 2.0 => Some(Shape::Square(r)),
                              Tool::Ellipse if size > 2.0 && r[2] > r[0] && r[3] > r[1] => Some(Shape::Circle(r)),
                              Tool::Arrow if size > 4.0 => Some(Shape::Arrow(a, b)),
-@@ -2561,7 +2711,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2561,7 +2719,10 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let (mut rows, fonts) = if let Shape::FreeText { size, ref font, .. } = m.shape { text_rows(s, Some(page), size, font, now, Some(m.color)) } else { (Rows::new(), Vec::new()) };
      if words {
          let label = if m.contents.is_some() || matches!(m.shape, Shape::Note(_)) { t::markup_edit_text() } else { t::add_note() };
@@ -437,7 +445,7 @@ index 0dd521a..ef3b774 100644
      }
      if !matches!(m.shape, Shape::FreeText { .. }) {
          rows = rows.item(colour_item(now, None, light));
-@@ -2583,6 +2736,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+@@ -2583,6 +2744,7 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
      let rows = rows.group().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
      crate::own_menu::open(s, t::colour(), rows, at, move |s, picked, tx| match picked {
          "words" => open_note(s),
@@ -445,7 +453,7 @@ index 0dd521a..ef3b774 100644
          "copy" => super::text_box::copy(s, tx),
          "delete" => delete_picked(s),
          "fill-none" => pick_fill(s, None),
-@@ -2651,6 +2805,9 @@ pub fn menu_from_keys(s: &mut App) {
+@@ -2651,6 +2813,9 @@ pub fn menu_from_keys(s: &mut App) {
  
  /// Drawing's, Format painter's, style eyedropper's or redaction's pill at the foot of the pages.
  pub fn pill(s: &App, k: &Kit) -> Option<El> {
@@ -455,7 +463,7 @@ index 0dd521a..ef3b774 100644
      let mk = &s.edit.mk;
      let tool_b = |t_: Tool, glyph: &'static Icon, label: &'static str| {
          strip_button(k, Some(glyph), label, false).pressed(mk.tool == t_).on_press(move |s: &mut App| set_tool(s, t_)).build(k).key(format!("pill-{label}")).preserve_focus_on_press(true)
-@@ -2971,12 +3128,20 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+@@ -2971,12 +3136,20 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
      if let Some((p, pts)) = &mk.drawing
          && *p == i
      {
@@ -479,7 +487,7 @@ index 0dd521a..ef3b774 100644
              Tool::Rect | Tool::Ellipse => {
                  let (p, q) = (pts[0], *pts.last().unwrap_or(&pts[0]));
                  let r = [p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])];
-@@ -2985,7 +3150,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+@@ -2985,7 +3158,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
              }
              Tool::Redact => Drawn::new().stroke(vec![a, [b[0], a[1]], b, [a[0], b[1]], a], 1.5, paper.c.border_strong),
              Tool::Line => Drawn::new().line(a, b, lw, LineCap::Round, c),
@@ -488,7 +496,7 @@ index 0dd521a..ef3b774 100644
          };
          e = e.child(canvas(shape).key("markup-drawing").absolute(0.0, 0.0).size(w, h));
      }
-@@ -3167,7 +3332,7 @@ fn arrow(a: [f32; 2], b: [f32; 2], lw: f32, head: f32, c: Color) -> Drawn {
+@@ -3167,7 +3340,7 @@ fn arrow(a: [f32; 2], b: [f32; 2], lw: f32, head: f32, c: Color) -> Drawn {
  /// `shape` drawn in `m`'s colours and width at zoom `z`: a picked drawing as its handle turns it
  /// or moves a line's end, before the edit is written.
  fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) -> Drawn {
@@ -497,7 +505,7 @@ index 0dd521a..ef3b774 100644
      let (c, lw) = (paint(m.color), m.width as f32 * z);
      let zp = |q: &[f64; 2]| [q[0] as f32 * z, q[1] as f32 * z];
      let closed = |pts: Vec<[f32; 2]>| {
-@@ -3179,7 +3344,7 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
+@@ -3179,7 +3352,7 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
      };
      match shape {
          Shape::Ink(st) => st.iter().fold(Drawn::new(), |d, s| d.stroke(s.iter().map(zp).collect::<Vec<_>>(), lw, c)),
@@ -506,7 +514,7 @@ index 0dd521a..ef3b774 100644
          Shape::Square(r) => closed(vec![zp(&[r[0], r[1]]), zp(&[r[2], r[1]]), zp(&[r[2], r[3]]), zp(&[r[0], r[3]])]),
          // 64 sides: smooth at any zoom a drawing is made at.
          Shape::Circle(r) => {
-@@ -3193,13 +3358,30 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
+@@ -3193,13 +3366,30 @@ fn preview(m: &Markup, shape: &Shape, z: f32, theme: reader_core::PageTheme) ->
      }
  }
  
@@ -540,6 +548,19 @@ index 0dd521a..ef3b774 100644
  }
  
  /// `to` written over drawing `a` on `page`, and shown as it now is until the page is drawn anew
+diff --git a/apps/desktop/src/edit/table_edit.rs b/apps/desktop/src/edit/table_edit.rs
+index 46a3744..26493ec 100644
+--- a/apps/desktop/src/edit/table_edit.rs
++++ b/apps/desktop/src/edit/table_edit.rs
+@@ -123,7 +123,7 @@ fn known(s: &App, page: usize) -> Vec<TableGeomIn> {
+     let turned = |o: &Op| {
+         matches!(
+             o,
+-            Op::Rotate { .. } | Op::Crop { .. } | Op::Uncrop { .. } | Op::Resize { .. } | Op::ExpandPages { .. } | Op::SetPages { .. } | Op::InsertBlank { .. } | Op::InsertImages { .. } | Op::InsertScans { .. } | Op::Impose { .. }
++            Op::Rotate { .. } | Op::Crop { .. } | Op::Uncrop { .. } | Op::Resize { .. } | Op::ExpandPages { .. } | Op::SetPages { .. } | Op::InsertBlank { .. } | Op::InsertLike { .. } | Op::InsertImages { .. } | Op::InsertScans { .. } | Op::Impose { .. }
+         )
+     };
+     let last = s.edit.el.cells.known.iter().filter(|k| k.tab == tab.id && k.page == page).filter_map(|k| marks.iter().position(|m| *m == k.mark).map(|i| (i, k))).max_by_key(|(i, _)| *i);
 diff --git a/apps/desktop/src/edit/tool_palette.rs b/apps/desktop/src/edit/tool_palette.rs
 index b6cf58e..6c8510f 100644
 --- a/apps/desktop/src/edit/tool_palette.rs
@@ -1008,6 +1029,19 @@ index 3b96bc9..6c5a324 100644
      over.extend(drawing);
      over.extend(measuring);
      over.extend(crate::chrome::find_bar(app, k));
+diff --git a/crates/ffi/src/edit.rs b/crates/ffi/src/edit.rs
+index 60f6267..5c8743b 100644
+--- a/crates/ffi/src/edit.rs
++++ b/crates/ffi/src/edit.rs
+@@ -528,7 +528,7 @@ impl Session {
+             | Op::Draw { page, .. }
+             | Op::AddText { page, .. } => vec![whole(*page)],
+             // New pages move every page after them.
+-            Op::InsertBlank { .. } => every(),
++            Op::InsertBlank { .. } | Op::InsertLike { .. } => every(),
+             Op::Rotate { pages: p, .. }
+             | Op::Uncrop { pages: p }
+             | Op::Resize { pages: p, .. }
 diff --git a/crates/mobile-view/Cargo.toml b/crates/mobile-view/Cargo.toml
 index 1a31297..db7186f 100644
 --- a/crates/mobile-view/Cargo.toml
@@ -1383,10 +1417,10 @@ index 0000000..e2cdd39
 +}
 diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs
 new file mode 100644
-index 0000000..e9be8c6
+index 0000000..d5ad169
 --- /dev/null
 +++ b/crates/mobile-view/src/host_links.rs
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,313 @@
 +//! Highlights a host (Obsidian) links to from its notes: what it needs to write a link, and the way
 +//! back from a link to the highlight. Used by this layout and the desktop's.
 +use super::*;
@@ -1424,7 +1458,8 @@ index 0000000..e9be8c6
 +    pub color: String,
 +}
 +
-+/// What the host asks: `go` to a highlight or `delete` it, show other buttons (`bar`), or have them elsewhere (`side`).
++/// What the host asks: `go` to a highlight or `delete` it, show other buttons (`bar`), or have them elsewhere (`side`),
++/// or a page like the one that is read (`like`).
 +pub struct Ask {
 +    pub verb: String,
 +    pub page: usize,
@@ -1571,6 +1606,12 @@ index 0000000..e9be8c6
 +            self.set_side(ui::Side::parse(&ask.id));
 +            return;
 +        }
++        if ask.verb == "like" {
++            if let Err(e) = self.host_page() {
++                self.report(e);
++            }
++            return;
++        }
 +        let found = self.editor().ok().and_then(|ed| ask.find(ed));
 +        if ask.verb == "delete" {
 +            if let Some((page, a)) = found
@@ -1695,10 +1736,10 @@ index 0000000..e9be8c6
 +}
 diff --git a/crates/mobile-view/src/host_tools.rs b/crates/mobile-view/src/host_tools.rs
 new file mode 100644
-index 0000000..cd16960
+index 0000000..09976c1
 --- /dev/null
 +++ b/crates/mobile-view/src/host_tools.rs
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,455 @@
 +//! The toolbox where a host (Obsidian) shows it: the host asks in its own dialogs what to do and
 +//! hands over a job as JSON, with the files that go with it. Shapes are here too, drawn with the
 +//! host's pen. What the host is told goes the other way as JSON, too.
@@ -1737,6 +1778,8 @@ index 0000000..cd16960
 +    Merge { at: usize },
 +    /// The document becomes these pages, in this order.
 +    Pages { pages: Vec<usize> },
++    /// One more page like the one that is read, after it, without what was written there.
++    Like,
 +    /// A new file of these pages.
 +    Extract { pages: Vec<usize> },
 +    /// New files of `every` pages each, else one for each top bookmark.
@@ -1831,6 +1874,10 @@ index 0000000..cd16960
 +                    return Err("At least one page has to stay.".into());
 +                }
 +                self.apply(Op::SetPages { picks, options: Default::default() })?;
++                String::new()
++            }
++            Job::Like => {
++                self.host_page()?;
 +                String::new()
 +            }
 +            Job::Merge { at } => self.host_merge(at, files)?,
@@ -1935,6 +1982,15 @@ index 0000000..cd16960
 +        }))
 +    }
 +
++    /// A page like the one that is read goes after it, and is shown. The pen stays out.
++    pub(crate) fn host_page(&mut self) -> Result<(), String> {
++        let page = self.page();
++        self.apply(Op::InsertLike { page, at: page + 1 })?;
++        self.show(None);
++        self.goto(page + 1);
++        Ok(())
++    }
++
 +    fn host_merge(&mut self, at: usize, files: Vec<(String, Vec<u8>)>) -> Result<String, String> {
 +        // All of them are read before anything changes.
 +        let mut sources = Vec::with_capacity(files.len());
@@ -2017,6 +2073,73 @@ index 0000000..cd16960
 +        let names: Vec<_> = names.iter().map(|(n, c)| (n.as_str(), *c)).collect();
 +        assert_eq!(names, [("a - 01.pdf", Some(2)), ("a - 02.pdf", Some(2)), ("a - 03.pdf", Some(1)), ("a (pages).pdf", Some(2)), ("a (protected).pdf", None)]);
 +        assert_eq!(count(&mut s), 5, "the PDF itself stays");
++    }
++
++    /// A page of paper: something drawn by the page itself, which it has from the tree above it.
++    fn paper() -> Vec<u8> {
++        let content = "0 0 1 RG 0 0 m 200 300 l S";
++        let objects = [
++            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
++            "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 200 300]/Resources<<>>>>".to_owned(),
++            "<</Type/Page/Parent 2 0 R/Contents 4 0 R>>".to_owned(),
++            format!("<</Length {}>>stream\n{content}\nendstream", content.len()),
++        ];
++        let (mut out, mut at) = ("%PDF-1.7\n".to_owned(), Vec::new());
++        for (i, o) in objects.iter().enumerate() {
++            at.push(out.len());
++            out += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
++        }
++        let xref = out.len();
++        out += "xref\n0 5\n0000000000 65535 f \n";
++        for a in at {
++            out += &format!("{a:010} 00000 n \n");
++        }
++        out += &format!("trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n");
++        out.into_bytes()
++    }
++
++    #[test]
++    fn a_page_like_this_one_is_the_same_paper_with_nothing_on_it() {
++        use reader_ops::edit::annots::list;
++        let open = |bytes| {
++            let mut s = MobileView::new();
++            s.single = true;
++            s.open_bytes("a.pdf", bytes).expect("open");
++            s
++        };
++        let line = [0., 2., 0., 2., 0., 0., 0., 1., 20., 20., 1., 90., 90., 1.];
++        let marks = |s: &mut MobileView| (0..count(s)).map(|p| list(s.editor().unwrap(), p).unwrap().len()).collect::<Vec<_>>();
++        // The content a page draws, by the name of its stream.
++        let drawn = |s: &mut MobileView| {
++            let ed = s.editor().unwrap();
++            ed.pages().iter().map(|p| ed.key(*p, b"Contents").and_then(|c| c.as_ref())).collect::<Vec<_>>()
++        };
++        let mut s = open(paper());
++        s.host_ink(&line);
++        assert_eq!(job(&mut s, json!({ "do": "like" }), vec![]), json!({ "done": "" }));
++        assert_eq!((marks(&mut s), s.page()), (vec![1, 0], 1));
++        assert_eq!((s.layout.sizes[1].w, s.layout.sizes[1].h), (200., 300.));
++        s.undo();
++        assert_eq!(count(&mut s), 1);
++        s.redo();
++        // Opened again it is the same, and has one content for both.
++        let mut s = open(s.save_bytes().unwrap());
++        assert_eq!(marks(&mut s), vec![1, 0]);
++        let both = drawn(&mut s);
++        assert!(both[0].is_some() && both[0] == both[1]);
++        // After pages were moved, and from a page that came with another file.
++        s.apply(Op::SetPages { picks: vec![Pick { source: 0, page: 1, rotate: 0 }, Pick { source: 0, page: 0, rotate: 0 }], options: Default::default() }).unwrap();
++        job(&mut s, json!({ "do": "merge", "at": 2 }), vec![("b.pdf".into(), paper())]);
++        for page in [1, 3] {
++            s.goto(page);
++            assert_eq!(s.page(), page);
++            s.host_ask(&host_links::Ask::parse("like\t0\t\t").unwrap());
++            assert!(s.error.is_none(), "{:?}", s.error);
++        }
++        assert_eq!(marks(&mut s), vec![0, 1, 0, 0, 0]);
++        let mut s = open(s.save_bytes().unwrap());
++        assert_eq!(marks(&mut s), vec![0, 1, 0, 0, 0]);
++        assert!(drawn(&mut s).iter().all(Option::is_some));
 +    }
 +
 +    /// The edits as src/tools.ts writes them.
@@ -2805,6 +2928,97 @@ index b713e1d..396e389 100644
  /// Whether `list` gives annotation `r`.
  pub fn listed(d: &EditDoc, r: Ref) -> bool {
      d.get_dict(r).is_some_and(|a| shown(d, &a).is_some())
+diff --git a/crates/ops/src/edit/like.rs b/crates/ops/src/edit/like.rs
+new file mode 100644
+index 0000000..8a73a05
+--- /dev/null
++++ b/crates/ops/src/edit/like.rs
+@@ -0,0 +1,47 @@
++//! One more page like one there is: the same paper (ruled, a template's, a scan's), without what was put on it.
++
++use super::{EditDoc, Pick};
++use crate::pdf::{Dict, Obj, Ref};
++use crate::util::invalid;
++use reader_core::Result;
++
++/// What makes a page's paper. The rest is the page's own: its annotations and form fields, its
++/// place in the tree and in the reading order, its scripts and thumbnail.
++const PAPER: [&[u8]; 10] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate", b"BleedBox", b"TrimBox", b"ArtBox", b"Contents", b"Group", b"UserUnit"];
++/// Those a page may have from the tree above it.
++const INHERITED: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
++
++/// Insert a page like page `page` (0-based) before page `at`. It draws the same content, which is
++/// not stored again: an edit of either page writes that page a content of its own.
++pub fn insert_like(d: &mut EditDoc, page: usize, at: usize) -> Result<()> {
++    let from = d.page(page)?;
++    let make = |d: &mut EditDoc, parent: Option<Ref>| {
++        let mut new = Dict::new();
++        new.set("Type", Obj::name(b"Page"));
++        if let Some(parent) = parent {
++            new.set("Parent", parent);
++        }
++        for key in PAPER {
++            let value = if INHERITED.contains(&key) { d.inherited(from, key) } else { d.key(from, key) };
++            if let Some(value) = value {
++                new.set(key, value);
++            }
++        }
++        d.add(Obj::Dict(new))
++    };
++    let at = at.min(d.page_count());
++    if d.can_insert_pages_in_place() {
++        return super::images::insert_pages(d, at, 1, |d, _, parent| Ok(make(d, Some(parent))));
++    }
++    // The page list was put together anew: one more page of the source this one is from, whose
++    // objects it names.
++    let mut all = d.picks();
++    let source = all.get(page).map(|p| p.source).filter(|s| *s < d.source_count()).ok_or_else(|| invalid("the document has to be saved first"))?;
++    let new = make(d, None);
++    let mut list = d.source_pages(source).to_vec();
++    list.push(new);
++    all.insert(at, Pick { source, page: list.len() - 1, rotate: 0 });
++    d.st.copied.insert(source, list);
++    d.st.pages = Some(all);
++    Ok(())
++}
+diff --git a/crates/ops/src/edit/mod.rs b/crates/ops/src/edit/mod.rs
+index 8927889..20594dd 100644
+--- a/crates/ops/src/edit/mod.rs
++++ b/crates/ops/src/edit/mod.rs
+@@ -22,6 +22,7 @@ pub mod artwork;
+ pub mod assemble;
+ pub mod attachments;
+ pub mod blank;
++mod like;
+ pub mod catalog;
+ #[cfg(feature = "signing")]
+ pub mod certificate;
+diff --git a/crates/ops/src/edit/ops.rs b/crates/ops/src/edit/ops.rs
+index cf1974e..7248ee3 100644
+--- a/crates/ops/src/edit/ops.rs
++++ b/crates/ops/src/edit/ops.rs
+@@ -38,6 +38,9 @@ pub enum Op {
+     /// Insert blank pages before page `at` (0-based, the page count to append), each `size`
+     /// points (see [`super::blank`]).
+     InsertBlank { at: usize, count: usize, size: [f64; 2] },
++    /// Insert a page like page `page` before page `at` (0-based), without its annotations (see
++    /// [`super::like`]).
++    InsertLike { page: usize, at: usize },
+     /// Draw shapes on page `page` (0-based), page space (see [`super::draw`]).
+     Draw { page: usize, items: Vec<super::draw::DrawItem> },
+     /// Set a box of text on page `page` (0-based), page space (see [`super::draw`]).
+@@ -423,6 +426,11 @@ impl Op {
+                 d.st.labels_set = false;
+                 Ok(OpResult::None)
+             }
++            Op::InsertLike { page, at } => {
++                super::like::insert_like(d, *page, *at)?;
++                d.st.labels_set = false;
++                Ok(OpResult::None)
++            }
+             Op::Draw { page, items } => super::draw::draw(d, *page, items).map(|_| OpResult::None),
+             Op::AddText { page, item } => super::fonts::add_text(d, *page, item).map(OpResult::TextSet),
+             Op::Redact { areas, images, fill, terms, remove_hidden } => super::redact::redact(d, areas, images, *fill, terms, *remove_hidden).map(OpResult::Redacted),
 diff --git a/crates/view-core/src/icons.rs b/crates/view-core/src/icons.rs
 index f2c78f9..9fe2d00 100644
 --- a/crates/view-core/src/icons.rs

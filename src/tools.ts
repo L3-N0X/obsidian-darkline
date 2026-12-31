@@ -2,6 +2,7 @@
 // Obsidian's dialogs. Darkline does the work (host_tools.rs in patches/darkline.patch).
 import { type App, FuzzySuggestModal, Modal, Setting, setIcon, type TFile } from "obsidian";
 import { parsePages } from "./pages";
+import { MM, sized, sizes } from "./paper";
 import type { Facts, JobFile } from "./types";
 
 /** `Job` in host_tools.rs; `op` is one of Darkline's own edits (`Op` in crates/ops/src/edit/ops.rs). */
@@ -54,20 +55,6 @@ export class Form {
   }
 }
 
-const MM = 72 / 25.4;
-const PAPER: Record<string, [name: string, width: number, height: number]> = {
-  a4: ["A4", 595.28, 841.89],
-  a3: ["A3", 841.89, 1190.55],
-  a5: ["A5", 419.53, 595.28],
-  letter: ["Letter", 612, 792],
-  legal: ["Legal", 612, 1008],
-  tabloid: ["Tabloid", 792, 1224],
-};
-const papers = Object.fromEntries(Object.entries(PAPER).map(([id, [name]]) => [id, name]));
-const paper = (id: string, wide: boolean) => {
-  const [, w, h] = PAPER[id];
-  return wide ? [h, w] : [w, h];
-};
 const WHERE = {
   BottomLeft: "Bottom left",
   Bottom: "Bottom middle",
@@ -119,6 +106,11 @@ export const GROUPS: [string, Tool[]][] = [
   [
     "Organise",
     [
+      {
+        name: "New page like this one",
+        icon: "file-plus",
+        job: () => ({ do: "like" }),
+      },
       {
         name: "Merge files",
         icon: "combine",
@@ -294,7 +286,7 @@ export const GROUPS: [string, Tool[]][] = [
         name: "Paper size",
         icon: "ruler",
         fields: () => ({
-          paper: { name: "Paper", value: "a4", options: papers },
+          paper: { name: "Paper", value: "a4", options: sizes },
           fit: {
             name: "Content",
             value: "Scale",
@@ -304,7 +296,7 @@ export const GROUPS: [string, Tool[]][] = [
         }),
         job: (form) =>
           apply({
-            Resize: { pages: form.pages(), size: paper(form.text("paper"), false), fit: form.text("fit") },
+            Resize: { pages: form.pages(), size: sized(form.text("paper"), false), fit: form.text("fit") },
           }),
       },
       {
@@ -317,7 +309,7 @@ export const GROUPS: [string, Tool[]][] = [
             value: "2",
             options: { 2: "2", 4: "4", 6: "6", 9: "9", 16: "16" },
           },
-          paper: { name: "Paper", value: "a4", options: papers },
+          paper: { name: "Paper", value: "a4", options: sizes },
         }),
         job: (form, f) => {
           const count = form.number("count");
@@ -327,7 +319,7 @@ export const GROUPS: [string, Tool[]][] = [
             Impose: {
               spec: {
                 layout: { NUp: { per_sheet: count, order: "RowLtr", auto_rotate: true } },
-                sheet: paper(form.text("paper"), wide),
+                sheet: sized(form.text("paper"), wide),
                 gutter: 9,
                 margin: 18,
               },
@@ -340,7 +332,7 @@ export const GROUPS: [string, Tool[]][] = [
         icon: "book-open",
         desc: "Orders the pages so that the sheets, printed on both sides, fold into a booklet.",
         fields: () => ({
-          paper: { name: "Paper", value: "a4", options: papers },
+          paper: { name: "Paper", value: "a4", options: sizes },
           right: { name: "Bound on the right", value: false },
         }),
         job: (form) =>
@@ -348,7 +340,7 @@ export const GROUPS: [string, Tool[]][] = [
             Impose: {
               spec: {
                 layout: { Booklet: { rtl_binding: form.on("right") } },
-                sheet: paper(form.text("paper"), true),
+                sheet: sized(form.text("paper"), true),
               },
             },
           }),
