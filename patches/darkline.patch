@@ -1182,10 +1182,10 @@ index f5055d54..75a77d58 100644
              if now - g.down >= HOLD && self.sign.pending.is_none() {
 diff --git a/crates/mobile-view/src/host_ink.rs b/crates/mobile-view/src/host_ink.rs
 new file mode 100644
-index 00000000..e2cdd39f
+index 00000000..5db433ba
 --- /dev/null
 +++ b/crates/mobile-view/src/host_ink.rs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,254 @@
 +//! Ink from a host that draws it itself: the live line is the host's, the PDF's is ours. The host
 +//! hands strokes over in batches once the pen rests, so a page is redrawn once, not per stroke.
 +use super::*;
@@ -1413,6 +1413,31 @@ index 00000000..e2cdd39f
 +        assert_eq!(crossed(&[[70., 50.]]), 0, "inside a rectangle is not on it");
 +        assert_eq!(crossed(&[[0., 50.], [200., 50.]]), 4, "all but the highlight");
 +        assert_eq!(crossed(&[]), 0);
++    }
++
++    /// Handwriting is hundreds of small objects: appended as they are they took half of the file again.
++    #[test]
++    fn saved_ink_is_packed() {
++        use reader_ops::edit::SaveOptions;
++        let mut s = MobileView::new();
++        s.open_bytes("a.pdf", reader_ops::edit::blank_pdf(300., 300.)).expect("open");
++        // Only a file that packs its own objects: others may be for readers that can't.
++        let base = s.editor().unwrap().to_bytes(&SaveOptions { new_file: true, object_streams: Some(true), ..Default::default() }).unwrap();
++        s.open_bytes("a.pdf", base.clone()).expect("open");
++        for i in 0..100 {
++            let mut data = vec![0., 60., 0., 2., 0., 0., 0., 1.];
++            data.extend((0..60).flat_map(|k| [f64::from(k) * 1.37, f64::from(i) + f64::from(k * k % 17) * 0.31, 0.3 + f64::from(k % 11) * 0.05]));
++            s.host_ink(&data);
++        }
++        let ed = s.editor().unwrap();
++        let how = ed.save_to(&mut Vec::new(), &SaveOptions::default()).unwrap();
++        assert!(how.reason.contains("appended"), "{}", how.reason);
++        let saved = s.save_bytes().unwrap();
++        assert!(saved.starts_with(&base));
++        assert!(!saved.windows(8).any(|w| w == b"/InkList"), "none is left as plain text");
++        let mut again = MobileView::new();
++        again.open_bytes("b.pdf", saved).expect("open again");
++        assert_eq!(annots::list(again.editor().unwrap(), 0).unwrap().len(), 100);
 +    }
 +}
 diff --git a/crates/mobile-view/src/host_links.rs b/crates/mobile-view/src/host_links.rs
@@ -3019,6 +3044,29 @@ index cf1974ec..7248ee35 100644
              Op::Draw { page, items } => super::draw::draw(d, *page, items).map(|_| OpResult::None),
              Op::AddText { page, item } => super::fonts::add_text(d, *page, item).map(OpResult::TextSet),
              Op::Redact { areas, images, fill, terms, remove_hidden } => super::redact::redact(d, areas, images, *fill, terms, *remove_hidden).map(OpResult::Redacted),
+diff --git a/crates/ops/src/pdf/doc.rs b/crates/ops/src/pdf/doc.rs
+index 50392966..f8d31b8d 100644
+--- a/crates/ops/src/pdf/doc.rs
++++ b/crates/ops/src/pdf/doc.rs
+@@ -1327,6 +1327,9 @@ impl EditDoc {
+             return Ok(start);
+         }
+         let mut wr = PdfWriter::new(w, start);
++        // Handwriting is hundreds of small objects: packed as a rewrite would, where the file does so itself.
++        // Signed files keep theirs apart, as what checks an update to them reads it object by object.
++        wr.object_streams = base.trailer.xref_stream && reserved.is_none() && !self.input_signatures().signed;
+         wr.raw(b"\n").map_err(io)?;
+         // Above every object the file uses: a stale `/Size` below the highest object number used
+         // would give a new appearance stream a number that already exists, shadowing a field.
+@@ -1395,7 +1398,7 @@ impl EditDoc {
+                 let mut b = Vec::with_capacity(64);
+                 let mut em = Enc { inner: m, crypt };
+                 write_obj(&mut b, &other, &mut em);
+-                wr.object(num, gn, b, false).map_err(io)
++                wr.object(num, gn, b, true).map_err(io)
+             }
+         }
+     }
 diff --git a/crates/view-core/src/icons.rs b/crates/view-core/src/icons.rs
 index f2c78f9c..9fe2d00a 100644
 --- a/crates/view-core/src/icons.rs

@@ -1,5 +1,6 @@
 // shapes.mjs: on a phone, a finger draws shapes with the pen's menu, and two fingers zoom without drawing.
 import fs from "node:fs";
+import { inflateSync } from "node:zlib";
 
 const PORT = process.env.PORT ?? 9377;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,8 +87,24 @@ const open = async (name) => {
   is(`${name} is drawn`, await until(`window.__dlLog.some((x) => x.ev === "warm")`, 20000));
 };
 await open("Pen.pdf");
-const text = async () =>
-  run(`(async () => new TextDecoder("latin1").decode(await app.vault.readBinary(${VIEW}.file)))()`);
+/** The file with its compressed objects unpacked: that is where drawings are kept. */
+const text = async () => {
+  const base64 = await run(`(async () => {
+    const bytes = new Uint8Array(await app.vault.readBinary(${VIEW}.file));
+    return btoa(Array.from(bytes, (c) => String.fromCharCode(c)).join(""));
+  })()`);
+  const pdf = Buffer.from(base64, "base64");
+  const parts = [pdf.toString("latin1")];
+  for (let at = 0; (at = pdf.indexOf("stream", at)) >= 0; at += 6) {
+    const from = pdf[at + 6] === 13 ? at + 8 : at + 7;
+    try {
+      parts.push(inflateSync(pdf.subarray(from), { finishFlush: 2 }).toString("latin1"));
+    } catch {
+      // not a compressed stream
+    }
+  }
+  return parts.join("\n");
+};
 await tap("Draw");
 await until(`${VIEW}.contentEl.querySelector(".dl-pen").isShown()`);
 await sleep(400);
