@@ -334,9 +334,9 @@ proof that the files were built there (`gh attestation verify main.js -R L3-N0X/
 A new engine gets a pre-release of its own, `engine-…`. `pnpm run build` takes it from there where Rust is missing, as
 Obsidian's review does when it builds the plugin again.
 
-**A new version of Darkline**: change `scripts/versions.sh` (Rune's revision is the one in Darkline's `Cargo.toml`), merge
-our patches onto it in `darkline/` and `rune/`, then `just patches force`, `just check-engine`, `just engine tiny`,
-`just build` and `just test-app`.
+**A new version of Darkline**: change `scripts/versions.sh` (Rune's revision is the one in Darkline's `Cargo.toml`,
+unless a comment there says otherwise), merge our patches onto it in `darkline/` and `rune/`, then `just patches force`,
+`just check-engine`, `just engine tiny`, `just build` and `just test-app`.
 
 Where things are:
 
