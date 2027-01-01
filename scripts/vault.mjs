@@ -26,7 +26,8 @@ async function paper() {
     if (crypto.createHash("sha256").update(bytes).digest("hex") !== PAPER.sha256)
       throw new Error(`${PAPER.url} is not the file it was`);
     fs.mkdirSync(path.dirname(kept), { recursive: true });
-    fs.writeFileSync(kept, bytes);
+    fs.writeFileSync(`${kept}.part`, bytes);
+    fs.renameSync(`${kept}.part`, kept);
   }
   return kept;
 }
@@ -139,6 +140,7 @@ async function test(names) {
   });
   const shots = `${root}/build/shots`;
   fs.mkdirSync(shots, { recursive: true });
+  await paper();
   const results = await Promise.all(
     runs.map(async ([name, kind]) => {
       const port = await freePort();

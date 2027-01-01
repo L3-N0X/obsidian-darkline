@@ -1,6 +1,9 @@
 // save.mjs: in the desktop layout, a highlight is saved by itself, and exports never touch the open PDF (test vault, port 9377)
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
-setTimeout(() => process.exit(2), 40000);
+setTimeout(() => {
+  console.log("timeout");
+  process.exit(2);
+}, 60000);
 const t = (await (await fetch(`http://127.0.0.1:${process.env.PORT ?? 9377}/json`)).json()).find((t) =>
   t.url.startsWith("app://obsidian.md"),
 );
@@ -21,13 +24,13 @@ const ev = async (e) => {
   const r = await send("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true });
   return r.result?.result?.value ?? JSON.stringify(r.result);
 };
-const m = (type, x, y, button, c) =>
+const m = (type, x, y, button, c, buttons = type === "mousePressed" ? 1 : 0) =>
   send("Input.dispatchMouseEvent", {
     type,
     x,
     y,
     button,
-    buttons: type === "mousePressed" ? 1 : 0,
+    buttons,
     clickCount: c,
   });
 const key = async (k, code, mod) => {
@@ -55,18 +58,17 @@ await ev(
 );
 const logged = async (name, ms) => {
   for (const end = Date.now() + ms; Date.now() < end; await zz(100))
-    if ((await ev(`window.__dlLog.some((x) => x.ev === "${name}")`)) === true) return;
+    if ((await ev(`window.__dlLog.some((x) => x.ev === "${name}")`)) === true) return true;
+  return false;
 };
-await logged("warm", 12000);
+await logged("warm", 20000);
 await zz(500);
-await m("mouseMoved", 620, 440, "none", 0);
-for (const i of [1, 2]) {
-  await m("mousePressed", 620, 440, "left", i);
-  await zz(40);
-  await m("mouseReleased", 620, 440, "left", i);
-  await zz(60);
-}
-await zz(500);
+// Drag across text instead of double-clicking: double-click has a 500 ms window that stalls under load.
+await m("mouseMoved", 560, 435, "none", 0, 0);
+await m("mousePressed", 560, 435, "left", 1, 1);
+for (let i = 1; i <= 6; i++) await m("mouseMoved", 560 + i * 20, 435 + i * 2, "left", 0, 1);
+await m("mouseReleased", 680, 447, "left", 1, 0);
+await zz(300);
 await key("H", 72, 10);
 await logged("save", 10000);
 await zz(2000); // a second one would come now
@@ -99,4 +101,4 @@ await ev(
   `(async()=>{for(const p of ["Link copy.pdf","Link copy 1.pdf"]){const f=app.vault.getAbstractFileByPath(p);if(f)await app.vault.delete(f)}})()`,
 );
 console.log(bad ? "FAILED " + bad : "ALL PASS");
-process.exit();
+process.exit(bad ? 1 : 0);

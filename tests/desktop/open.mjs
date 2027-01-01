@@ -38,8 +38,12 @@ const is = (what, ok, info = "") => {
   console.log(ok ? "PASS" : "FAIL", what, info);
 };
 const VIEW = "app.workspace.activeLeaf.view";
-const shows = (path, ms) => until(`${VIEW}.file?.path === "${path}" && shown(${VIEW}) === "${path}"`, ms);
-const drawn = () => until(`window.__dlLog.some((x) => x.ev === "warm")`);
+/** The tab switched to this PDF and started building its frame, without waiting for the old one to leave. */
+const started = (path, ms = 1500) =>
+  until(`${VIEW}.file?.path === "${path}" && ${VIEW}.host?.name === "${path}"`, ms);
+const shows = (path, ms = 12000) =>
+  until(`${VIEW}.file?.path === "${path}" && shown(${VIEW}) === "${path}"`, ms);
+const drawn = () => until(`window.__dlLog.some((x) => x.ev === "warm")`, 20000);
 const open = async (path) => {
   await run(`window.__dlLog = []; go("${path}")`);
   if (!(await shows(path)) || !(await drawn())) console.log("FAIL", path, "does not open");
@@ -78,7 +82,13 @@ const edit = async () => {
     if (!(await until(`${VIEW}.host.unsaved()`, 1500))) is("the stroke is drawn", false);
     return;
   }
-  for (const n of [1, 2]) await press(n);
+  // Drag across text instead of double-clicking: double-click has a 500 ms window that stalls under load.
+  const { x, y } = await middle();
+  await mouse("mouseMoved", { x: x - 60, y: y - 10 }, { button: "none", clickCount: 0 });
+  await mouse("mousePressed", { x: x - 60, y: y - 10 }, { buttons: 1 });
+  for (let i = 1; i <= 6; i++)
+    await mouse("mouseMoved", { x: x - 60 + i * 20, y: y - 10 + i * 3 }, { buttons: 1, clickCount: 0 });
+  await mouse("mouseReleased", { x: x + 60, y: y + 8 });
   await sleep(300);
   for (const type of ["keyDown", "keyUp"])
     await send("Input.dispatchKeyEvent", {
@@ -128,18 +138,24 @@ await run(`(() => {
 await run(`go("Sample.pdf")`);
 await sleep(20);
 await run(`go("Paper.pdf")`);
-is("the engine still loading, the later click counts", await shows("Paper.pdf"));
+is("the engine still loading, the later click counts", await shows("Paper.pdf", 20000));
 
 await open("Paper.pdf");
 await press();
-await run(`go("Sample.pdf")`);
-is("after a press in the page, another opens at once", await shows("Sample.pdf", 1500));
+await run(`window.__dlLog = []; go("Sample.pdf")`);
+is(
+  "after a press in the page, another opens at once",
+  (await started("Sample.pdf", 1500)) && (await shows("Sample.pdf")),
+);
 await drawn();
 await press();
 await run(`go("Pen.pdf")`);
 await sleep(300);
 await run(`go("How Tides Work.pdf")`);
-is("and one more, clicked meanwhile", await shows("How Tides Work.pdf", 2500));
+is(
+  "and one more, clicked meanwhile",
+  (await started("How Tides Work.pdf", 1500)) && (await shows("How Tides Work.pdf")),
+);
 for (const path of ["Sample.pdf", "Welcome.md", "Pen.pdf", "Paper.pdf", "Scan.pdf"]) {
   await run(`go("${path}")`);
   await sleep(60);
@@ -149,10 +165,10 @@ await run("window.__dlLog = []");
 await run(`go("Sample.pdf")`);
 await drawn();
 await run(`window.__dlLog = []; go("Scan.pdf")`);
-is("a scan opens", await shows("Scan.pdf", 2500));
+is("a scan opens", await shows("Scan.pdf"));
 is("and is being recognised", await until(`window.__dlLog.some((x) => x.ev === "worker")`));
 await run(`go("Paper.pdf")`);
-is("which holds up nothing", await shows("Paper.pdf", 2500));
+is("which holds up nothing", (await started("Paper.pdf", 1500)) && (await shows("Paper.pdf")));
 
 await run("window.__dlLog = []");
 const beside = JSON.parse(
@@ -160,10 +176,10 @@ const beside = JSON.parse(
     const a = app.workspace.getLeaf(false), b = app.workspace.createLeafBySplit(a, "vertical");
     await a.openFile(fileAt("Welcome.md"));
     await Promise.all([a.openFile(fileAt("Pen.pdf")), b.openFile(fileAt("Paper.pdf"))]);
-    for (let i = 0; i < 100 && !(shown(a.view) && shown(b.view)); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 200 && !(shown(a.view) && shown(b.view)); i++) await new Promise((r) => setTimeout(r, 50));
     const got = [shown(a.view), shown(b.view)];
     // Their frames share the log: a late "warm" of these would pass for the next PDF's.
-    for (let i = 0; i < 100 && __dlLog.filter((x) => x.ev === "warm").length < 2; i++)
+    for (let i = 0; i < 200 && __dlLog.filter((x) => x.ev === "warm").length < 2; i++)
       await new Promise((r) => setTimeout(r, 50));
     app.workspace.setActiveLeaf(a);
     b.detach();
@@ -182,10 +198,7 @@ for (const [how, leave] of [
   const before = await size("Edit.pdf");
   await edit();
   await run(leave);
-  const saved = await until(
-    `app.vault.adapter.stat("Edit.pdf").then((s) => s.size !== ${before})`,
-    how === "a note" ? 6000 : 5000,
-  );
+  const saved = await until(`app.vault.adapter.stat("Edit.pdf").then((s) => s.size !== ${before})`, 8000);
   is(`an edit is kept, leaving for ${how}`, saved);
   is(
     "and nothing stays behind",

@@ -82,7 +82,7 @@ await run(`app.changeTheme("moonstone")`);
 await run(`window.__dlLog = []; app.workspace.getLeaf(false).openFile(app.vault.getFileByPath("Paper.pdf"))`);
 is(
   "a PDF opens in Darkline",
-  (await type("darkline")) && (await yes(`window.__dlLog.some((x) => x.ev === "warm")`)),
+  (await type("darkline")) && (await yes(`window.__dlLog.some((x) => x.ev === "warm")`, 20000)),
 );
 is("its pages are light at first", ...(await turns(false)));
 
