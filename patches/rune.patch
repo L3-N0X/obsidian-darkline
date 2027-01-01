@@ -1,5 +1,5 @@
 diff --git a/crates/rune-render-core/src/pipelines.rs b/crates/rune-render-core/src/pipelines.rs
-index d42a956f..8b56e825 100644
+index 6598de98a6..9a8fa8f722 100644
 --- a/crates/rune-render-core/src/pipelines.rs
 +++ b/crates/rune-render-core/src/pipelines.rs
 @@ -303,7 +303,10 @@ impl Renderer {
