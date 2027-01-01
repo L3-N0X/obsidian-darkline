@@ -57,12 +57,15 @@ await run(`(async () => {
   await app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("Pen.pdf"));
 })()`);
 is("the PDF is drawn", await until(`window.__dlLog.some((x) => x.ev === "warm")`, 20000));
-const [x, y] = await run(`(() => {
+const drawWhere = `(() => {
   const f = ${VIEW}.frame.getBoundingClientRect();
   const named = (b) => (b.getAttribute("aria-label") || b.textContent) === "Draw";
-  const b = [...${VIEW}.frame.contentDocument.querySelectorAll("button")].find(named).getBoundingClientRect();
-  return [f.x + b.x + b.width / 2, f.y + b.y + b.height / 2];
-})()`);
+  const b = [...${VIEW}.frame.contentDocument.querySelectorAll("button")].find(named)?.getBoundingClientRect();
+  return b ? [f.x + b.x + b.width / 2, f.y + b.y + b.height / 2] : null;
+})()`;
+await until(`!!${drawWhere}`);
+await sleep(500);
+const [x, y] = await run(drawWhere);
 await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
 await sleep(50);
 await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
